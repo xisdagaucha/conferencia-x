@@ -622,7 +622,7 @@ async function setPublicado(ym,v){const f=S.folgas[ym]=Object.assign({},S.folgas
   try{const ref=S.db.doc('folgas/'+ym);try{await ref.update({publicado:v})}catch(e){if(e&&e.code==='invalid_argument')await ref.set({mes:ym,publicado:v});else throw e}
     toast(v?'Folgas de '+MESES[+ym.slice(5)-1].toLowerCase()+' liberadas para a equipe.':'Folgas de '+MESES[+ym.slice(5)-1].toLowerCase()+' escondidas da equipe.')}catch(e){toast('Não foi possível salvar.')}}
 const ROTMEMO={};let ROTSTAMP='';
-function rotStamp(){return JSON.stringify([prevStamp(),folStamp().length,Object.keys(S.cfg).map(k=>S.cfg[k]&&((S.cfg[k].areas||[]).length+'/'+(S.cfg[k].employees||[]).length)),Object.keys(S.folgas||{}).length,JSON.stringify(S.folgas||{}).length,JSON.stringify((S.cfg[S.store]||{}).areas||[]).length])}
+function rotStamp(){return JSON.stringify([STORES.map(st=>JSON.stringify((S.cfg[st.id]||{}).rotFix||0)).join('/'),prevStamp(),folStamp().length,Object.keys(S.cfg).map(k=>S.cfg[k]&&((S.cfg[k].areas||[]).length+'/'+(S.cfg[k].employees||[]).length)),Object.keys(S.folgas||{}).length,JSON.stringify(S.folgas||{}).length,JSON.stringify((S.cfg[S.store]||{}).areas||[]).length])}
 // limpeza que a gestora mandou refazer e não foi refeita na semana passada volta para a mesma pessoa nesta semana
 const CARRY={};
 function prevStamp(){return Object.keys(S.weekPrev||{}).map(s=>s+':'+Object.entries(((S.weekPrev[s]||{}).areas)||{}).filter(([k,r])=>r&&(r.done||r.refazer)).map(([k,r])=>k+(r.done?'':'*')).sort().join(',')).join('/')}
@@ -641,6 +641,37 @@ function rotAcum(store,wk){// limpezas de cada pessoa nas semanas anteriores (de
   let acc={};for(let w=REGRA_NOVA;w<wk;w++){const mk=store+'|'+(w+1);if(ROTMEMO[mk]){acc=ROTMEMO[mk];continue}const r=rotation(store,w,acc);const n=Object.assign({},acc);Object.values(r).forEach(x=>{n[x]=(n[x]||0)+1});ROTMEMO[mk]=n;acc=n}
   return acc}
 function rotation(store,wk,acumIn){
+  const c=S.cfg[store];if(!c)return {};const fx=(c.rotFix||{})[wk];
+  if(fx){let fresh=null;const out={};(c.areas||[]).forEach(a=>{if(fx[a.id])out[a.id]=fx[a.id];else{fresh=fresh||rotationCalc(store,wk,acumIn);out[a.id]=fresh[a.id]}});return carryOver(store,wk,out)}
+  return carryOver(store,wk,rotationCalc(store,wk,acumIn))}
+// Semanas já passadas e a semana atual ficam "congeladas" quando a gestora salva a configuração:
+// assim tirar ou incluir alguém não troca quem fez/quem era responsável. Só as próximas semanas são geradas de novo.
+function saiuPrevia(i){const E=S.edit;const s=E._store;const e=E.employees[i];if(!e)return '';
+  let mov=[];try{mov=congelarRodizio(s,{employees:E.employees.filter((x,j)=>j!==i),areas:E.areas||[]}).mov}catch(err){}
+  return `<div class="notice warn" style="flex-basis:100%;margin-top:8px;font-size:14px;line-height:1.45"><b>O que acontece com o rodízio:</b><br>✓ O que ${h(e.name)} já limpou continua no nome dele(a), e ninguém que já fez a sua limpeza perde o que marcou.<br>${mov.length?`↪ Limpezas que ${h(e.name)} ainda não fez nesta semana vão ser divididas: ${mov.map(m=>`<b>${h(m.area)}</b> → ${h(m.para)}`).join(', ')}.`:`↪ ${h(e.name)} não tem limpeza pendente nesta semana.`}<br>🔄 As próximas semanas são geradas de novo, só com quem ficou.</div>`}
+function congelarRodizio(s,E){
+  const old=S.cfg[s];const fix=JSON.parse(JSON.stringify((old&&old.rotFix)||E.rotFix||{}));const mov=[];
+  if(!old||!S.keys)return {fix,mov};const cur=S.keys.wk;
+  // renomeou alguém: troca o nome nas semanas congeladas
+  const ren={};(old.employees||[]).forEach(o=>{const n=(E.employees||[]).find(x=>x.id===o.id);if(n&&n.name.trim()&&n.name.trim()!==o.name)ren[o.name]=n.name.trim()});
+  for(let w=REGRA_NOVA;w<=cur;w++){const f=fix[w]=fix[w]||{};let r=null;(old.areas||[]).forEach(a=>{if(!f[a.id]){r=r||rotation(s,w);if(r[a.id])f[a.id]=r[a.id]}})}
+  Object.keys(fix).forEach(w=>Object.keys(fix[w]).forEach(aid=>{const n=fix[w][aid];if(ren[n])fix[w][aid]=ren[n]}));
+  // quem saiu: as limpezas desta semana que ainda não foram feitas são divididas entre quem ficou
+  const team=(E.employees||[]).filter(e=>e.name&&e.name.trim()&&!isGestorF(e));const nomes=new Set(team.map(e=>e.name.trim()));
+  const f=fix[cur]||{};const wa=((S.week||{})[s]||{}).areas||{};const mon=addDays('2024-01-01',7*cur);
+  const load={};Object.values(f).forEach(n=>{load[n]=(load[n]||0)+1});const acum=rotAcum(s,cur);
+  (E.areas||[]).forEach(a=>{const quem=f[a.id];if(!quem||quem==='—'||nomes.has(quem))return;if((wa[a.id]||{}).done)return;
+    const due=a.dia===''||a.dia==null?null:addDays(mon,diaOrd(a.dia)-1);
+    const ol=onlyList(a);let pool=ol.length?team.filter(e=>ol.includes(e.name.trim().toLowerCase())):[];
+    if(!pool.length)pool=team.filter(e=>fOf(e)===fOf(a)&&(!a.turno||a.turno==='todos'||e.turno===a.turno||e.turno==='todos'));
+    if(!pool.length)pool=team.filter(e=>fOf(e)===fOf(a));if(!pool.length)pool=team;
+    let cand=pool.filter(e=>!due||!isFolga(s,e,due));if(!cand.length)cand=pool;if(!cand.length)return;
+    cand=cand.slice().sort((p,q)=>(load[p.name]||0)-(load[q.name]||0)||(acum[p.name]||0)-(acum[q.name]||0)||p.name.localeCompare(q.name));
+    const e=cand[0];f[a.id]=e.name;load[quem]=Math.max(0,(load[quem]||1)-1);load[e.name]=(load[e.name]||0)+1;mov.push({area:a.name,de:quem,para:e.name})});
+  // guarda só as últimas 60 semanas
+  Object.keys(fix).forEach(w=>{if(+w<cur-60)delete fix[w]});
+  return {fix,mov}}
+function rotationCalc(store,wk,acumIn){
   const c=S.cfg[store];const out={};if(!c)return out;
   const groups={};
   (c.areas||[]).forEach(a=>{const g=(a.turno||'todos')+'|'+fOf(a);(groups[g]=groups[g]||[]).push(a)});
@@ -677,7 +708,7 @@ function rotation(store,wk,acumIn){
       let done=false;for(let k=0;k<n;k++){const idx=(ptr+k)%n;const e=pool[idx];if(best.includes(e)){out[a.id]=e.name;load[e.name]++;sameDay[e.name+'|'+a.dia]=1;ptr=(idx+1)%n;done=true;break}}
       if(!done&&best.length){const e=best[0];out[a.id]=e.name;load[e.name]++;sameDay[e.name+'|'+a.dia]=1}});
   });
-  return carryOver(store,wk,out);
+  return out;
 }
 
 // ---------- escrita ----------
@@ -1104,7 +1135,7 @@ function viewRepo(){
   ${obsAbertas(S.store).length?`<div style="margin-top:12px" id="repo-obs"><div class="label" style="margin-bottom:6px">Observações em aberto · ${obsAbertas(S.store).length}</div><div class="list-inline">${obsAbertas(S.store).map(r=>`<span class="chip obs-chip" title="${h(r.by)} · ${fmtWhen(r.at)}">📝 ${h(r.txt)} <small>(${h(r.by)})</small><button class="obs-x" data-act="obsok" data-s="${S.store}" data-id="${r.id}" aria-label="Marcar resolvido">✓</button></span>`).join('')}</div><p class="small muted" style="margin:6px 0 0">Toque no ✓ quando resolver. Para anotar uma nova, use o campo Observações no fim da página.</p></div>`:''}
   ${pedidos.length?`<div style="margin-top:12px" id="repo-sum"><div class="label" style="margin-bottom:6px">${am?'Já anotado para '+proxNome():'Já anotado hoje (todos os turnos)'}</div><div class="list-inline">${pedidos.map(i=>{const r=itemRec(items,i.id);const txt=`${r.sep?'✓ ':''}${!am&&r.antes?'🌙 ':''}${h(i.name)}: ${rTem(r)!==''?'tem '+h(rTem(r)):''}${rTem(r)!==''&&rPrec(r)!==''?' · ':''}${rPrec(r)!==''?'precisa '+h(rPrec(r)):''}`;
     return rPrec(r)!==''?`<button class="chip chipbtn ${r.sep?'ok':'me'}" data-act="rsep" data-id="${i.id}" aria-pressed="${!!r.sep}" title="${r.sep?'Separado por '+h(r.sepBy)+' às '+fmtTime(r.sepAt)+' · toque para desfazer':'Toque quando separar'}">${txt}</button>`:`<span class="chip me" title="${h(r.by)} · ${fmtTime(r.at)}">${txt}</span>`}).join('')}</div><p class="small muted" style="margin:6px 0 0">Toque no item quando separar: ele fica verde. Toque de novo para desfazer.</p><div></div></div>`:''}`;
-  if(aSep.length)out+=`<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="label" style="margin-bottom:4px">Separado do estoque</div>${bar(jaSep,aSep.length)}</div><button class="btn ${S.repoSoSep?'primary':''}" data-act="reposo">${S.repoSoSep?'Mostrar todos os itens':'Ver só o que precisa separar'}</button></div>`;
+  if(aSep.length)out+=`<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="label" style="margin-bottom:4px">Separado do estoque</div>${bar(jaSep,aSep.length)}</div><button class="btn ${S.repoSoSep?'primary':''}" data-act="reposo">${S.repoSoSep?'Mostrar todos os itens':'Ver só o que precisa separar'}</button><button class="btn" data-act="repoprint">🖨️ Imprimir lista para o estoque</button></div>`;
   const cats=catList(c).filter(x=>its.some(i=>(i.cat||'Outros')===x&&(!S.repoSoSep||rPrec(itemRec(items,i.id))!=='')));
   const anot=cat=>its.filter(i=>(i.cat||'Outros')===cat&&hasRec(itemRec(items,i.id))).length;
   out+=`<div class="catbar" role="group" aria-label="Categorias"><button data-act="repocat" data-v="" aria-pressed="${!S.repoCat}">Todas</button>${cats.map(cat=>{const n=anot(cat);return `<button data-act="repocat" data-v="${h(cat)}" aria-pressed="${S.repoCat===cat}">${h(cat)}${n?` <b>${n}</b>`:''}</button>`}).join('')}</div>`;
@@ -1490,6 +1521,24 @@ function sheetProducao(store,date,tsel){
   <table><thead><tr><th>Produto</th><th>Precisa ter</th><th>Quanto tem?</th><th>Precisa fazer</th><th>Responsável</th><th>Peso produto</th><th>Observações</th><th>✓</th></tr></thead><tbody>${rows}</tbody></table>
   <div class="sh-foot"><span>Anote também no celular: aba Produção.</span><span>Conferência X · Higiene é qualidade!</span></div></div>`;
 }
+function sheetRepo(store,am){
+  const c=S.cfg[store]||{};const items=((am?S.dayAm:S.day)[store]||{}).items||{};const date=am?proxDia(S.keys.date):S.keys.date;const dow=new Date(date+'T00:00:00Z').getUTCDay();
+  const its=(c.items||[]).filter(i=>{const v=rPrec(itemRec(items,i.id));return v!==''&&v!=='0'});
+  const cats=catList(c).concat(['Outros']).filter((x,k,A)=>A.indexOf(x)===k);
+  let rows='';cats.forEach(cat=>{const L=its.filter(i=>(i.cat||'Outros')===cat);if(!L.length)return;
+    rows+=`<tr><td colspan="6" style="background:#eee;font-weight:800;text-transform:uppercase;letter-spacing:.04em">${h(cat)}</td></tr>`+L.map(i=>{const r=itemRec(items,i.id);
+      return `<tr><td style="width:26px;text-align:center;font-size:15px">${r.sep?'☑':'☐'}</td><td><b>${h(i.name)}</b></td><td style="font-weight:800;font-size:14px;text-align:center;width:80px">${h(rPrec(r))}</td><td style="text-align:center;width:80px">${h(rTem(r))}</td><td style="width:150px">${h(r.by||'')}${r.at?' · '+fmtTime(r.at):''}</td><td style="width:170px"></td></tr>`}).join('')});
+  if(!rows)rows='<tr><td colspan="6" style="text-align:center;padding:14px">Ninguém pediu nada ainda para este dia.</td></tr>';
+  const ob=obsAbertas(store);
+  return `<div class="sheet">${sheetHead('Lista de reposição – separar do estoque',`<span><b>Dia:</b> <span class="line">${diaNome(dow)}, ${fmtDate(date)}</span></span><span><b>Loja:</b> <span class="line">${h(storeName(store))}</span></span><span><b>Impresso:</b> <span class="line">${fmtTime(new Date().toISOString())}</span></span><span><b>Separado por:</b> <span class="line" style="min-width:140px"></span></span>`)}
+  <table><thead><tr><th>✓</th><th>Item</th><th>Precisa</th><th>Tem na loja</th><th>Pedido por</th><th>Observação do estoque</th></tr></thead><tbody>${rows}</tbody></table>
+  ${ob.length?`<table style="margin-top:10px"><thead><tr><th style="width:26px">✓</th><th>Observações em aberto (pedidos fora da lista, consertos)</th><th style="width:150px">Quem pediu</th></tr></thead><tbody>${ob.map(r=>`<tr><td style="text-align:center;font-size:15px">☐</td><td><b>${h(r.txt)}</b></td><td>${h(r.by)}</td></tr>`).join('')}</tbody></table>`:''}
+  <div class="sh-foot"><span>${its.length} ite${its.length===1?'m':'ns'} para separar. Marque ☐ ao separar e, se quiser, toque no item no app para ele ficar verde.</span><span>Conferência X</span></div></div>`}
+function printRepo(store,am){const html=sheetRepo(store,am);const date=am?proxDia(S.keys.date):S.keys.date;
+  const doc=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reposição ${h(storeName(store))} ${fmtDate(date)}</title><style>@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:#fff}${SHEET_CSS}.sheet{width:auto!important}@media print{.sheet{padding:0}}</style></head><body>${html}<scr`+`ipt>window.addEventListener('load',function(){setTimeout(function(){window.print()},350)})</scr`+`ipt></body></html>`;
+  let w=null;try{w=window.open('','_blank')}catch(e){}
+  if(w){w.document.open();w.document.write(doc);w.document.close();return}
+  S.pr.kind='reposicao';S.pr.store=store;S.pr.pday=am?1:0;downloadSheet()}
 function sheetFolgas(storeSel,ym){
   const [y,m]=ym.split('-').map(Number);const weeks=semanasMes(ym);const rows=folEmps(storeSel);const dom=(S.folgas[ym]||{}).dom||{};
   const ref=STORES.find(x=>x.id===(storeSel==='todas'?STORES[0].id:storeSel));const emp=ref&&ref.razao||'Xis da Gaúcha';const cnpj=ref&&ref.cnpj||'';
@@ -1503,6 +1552,7 @@ function sheetFolgas(storeSel,ym){
 }
 function currentSheet(){const P=S.pr;if(!P.month)P.month=S.keys.date.slice(0,7);
   const ts=turnosOf(P.store);const tsel=ts.length>1?P.turno:'ambos';const tsuf=tsel==='ambos'?'':'-'+tsel;
+  if(P.kind==='reposicao'){const dt=P.pday?proxDia(S.keys.date):S.keys.date;return {html:sheetRepo(P.store,!!P.pday),file:`reposicao-${P.store}-${dt}.html`,title:'Lista de reposição'}}
   if(P.kind==='folgas'){return {html:sheetFolgas(P.fstore||'todas',P.month),file:`escala-folga-${P.fstore||'todas'}-${P.month}.html`,title:'Escala de folga'}}
   if(P.kind==='producao'){const dt=P.pday?proxDia(S.keys.date):S.keys.date;return {html:sheetProducao(P.store,dt,tsel),file:`producao-${P.store}${tsuf}-${dt}.html`,title:'Produção diária'}}
   if(P.kind==='limpeza'||P.kind==='limpeza_at'){const fn=P.kind==='limpeza'?'cozinha':'atendimento';if(typeof P.week==='string'&&P.week.startsWith('r:')){const os=P.week.slice(2).split(',').map(Number);return {html:os.map(o=>sheetLimpeza(P.store,o,fn,tsel)).join(''),file:`limpeza-${fn}-${P.store}${tsuf}-${os.length}-semanas-${addDays(S.keys.week,7*os[0])}.html`,title:'Limpeza semanal'}}if(P.week==='m4')return {html:[1,2,3,4].map(o=>sheetLimpeza(P.store,o,fn,tsel)).join(''),file:`limpeza-${fn}-${P.store}${tsuf}-4-semanas-${addDays(S.keys.week,7)}.html`,title:'Limpeza semanal'};return {html:sheetLimpeza(P.store,P.week,fn,tsel),file:`limpeza-${fn}-${P.store}${tsuf}-${addDays(S.keys.week,7*P.week)}.html`,title:'Limpeza semanal'}}
@@ -1511,10 +1561,10 @@ function viewImprimir(){
   const P=S.pr;if(!P.month)P.month=S.keys.date.slice(0,7);const c=S.cfg[P.store];
   const [y,m]=P.month.split('-').map(Number);
   let out=`<div class="stack"><section class="panel"><div class="panel-b"><div class="setup">
-    <div class="field" style="grid-column:1/-1"><span class="label">Folha</span>${pick('pkindb',P.kind,[['producao','Lista de produção do dia'],['folgas','Escala de folga do mês'],['limpeza','Limpeza semanal da cozinha'],['limpeza_at','Limpeza semanal do atendimento'],['banheiro','Controle dos banheiros'],['salao','Controle do salão']])}</div>
+    <div class="field" style="grid-column:1/-1"><span class="label">Folha</span>${pick('pkindb',P.kind,[['producao','Lista de produção do dia'],['reposicao','Lista de reposição (separar do estoque)'],['folgas','Escala de folga do mês'],['limpeza','Limpeza semanal da cozinha'],['limpeza_at','Limpeza semanal do atendimento'],['banheiro','Controle dos banheiros'],['salao','Controle do salão']])}</div>
     ${P.kind==='folgas'?`<div class="field"><span class="label">Loja</span>${seg('pfstore',P.fstore||'todas',[['todas','Todas'],...STORES.map(x=>[x.id,x.short])])}</div>`:`<div class="field"><span class="label">Loja</span>${seg('pstore',P.store,STORES.map(x=>[x.id,x.short]))}</div>`}
     ${P.kind==='folgas'?'':turnosOf(P.store).length>1?`<div class="field"><span class="label">Turno</span>${seg('pturno',P.turno,[['ambos','Manhã e noite'],['manha','Só manhã'],['noite','Só noite']])}</div>`:`<div class="field"><span class="label">Turno</span><div class="seg"><button aria-pressed="true" disabled>Só ${TURNOS[turnosOf(P.store)[0]].toLowerCase()}</button></div></div>`}
-    ${P.kind==='producao'?`<div class="field"><span class="label">Dia</span>${seg('ppday',String(P.pday||0),[['0','Hoje ('+diaNome(hojeDow()).slice(0,3)+')'],['1',proxBtn()]])}</div>`:P.kind.startsWith('limpeza')?`<div class="field"><span class="label">Semana</span>${pick('pweek',String(P.week),[['0','Esta ('+fmtDM(S.keys.week)+')'],['1','Semana de '+fmtDM(addDays(S.keys.week,7))],['2','Semana de '+fmtDM(addDays(S.keys.week,14))],['3','Semana de '+fmtDM(addDays(S.keys.week,21))],['m4','Próximas 4 semanas (1 arquivo)'],...(typeof P.week==='string'&&P.week.startsWith('r:')?[[P.week,'Período gerado: '+(P.wlabel||'')]]:[])])}</div>`
+    ${P.kind==='producao'||P.kind==='reposicao'?`<div class="field"><span class="label">Dia</span>${seg('ppday',String(P.pday||0),[['0','Hoje ('+diaNome(hojeDow()).slice(0,3)+')'],['1',proxBtn()]])}</div>`:P.kind.startsWith('limpeza')?`<div class="field"><span class="label">Semana</span>${pick('pweek',String(P.week),[['0','Esta ('+fmtDM(S.keys.week)+')'],['1','Semana de '+fmtDM(addDays(S.keys.week,7))],['2','Semana de '+fmtDM(addDays(S.keys.week,14))],['3','Semana de '+fmtDM(addDays(S.keys.week,21))],['m4','Próximas 4 semanas (1 arquivo)'],...(typeof P.week==='string'&&P.week.startsWith('r:')?[[P.week,'Período gerado: '+(P.wlabel||'')]]:[])])}</div>`
       :`<div class="field"><span class="label">Mês</span><div class="seg"><button data-act="pmonth" data-v="-1" aria-label="Mês anterior">‹</button><button aria-pressed="true" disabled style="flex:3">${MESES[m-1]} ${y}</button><button data-act="pmonth" data-v="1" aria-label="Próximo mês">›</button></div></div>`}
   </div>
   <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap"><button class="btn primary" data-act="pdown">Baixar folha para imprimir</button><span class="small muted">Baixa um arquivo que já abre pronto para imprimir em A4 deitado. No computador, abra o arquivo e a janela de impressão aparece sozinha.</span></div>
@@ -1816,7 +1866,7 @@ function viewConfig(){
   <label class="ef"><span>Aniversário</span><input type="text" id="c-employees-${i}-niver" data-c="employees" data-i="${i}" data-f="niver" value="${h(e.niver||'')}" placeholder="dd/mm" inputmode="numeric" maxlength="5"></label>
   <label class="ef"><span>Domingo de folga</span><select data-c="employees" data-i="${i}" data-f="domFixo">${[['','—'],['1','1º do mês'],['2','2º do mês'],['3','3º do mês'],['4','4º do mês'],['5','Último do mês']].map(([v,l])=>`<option value="${v}" ${String(e.domFixo||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="ef"><span>Horário</span><input type="text" id="c-employees-${i}-horario" data-c="employees" data-i="${i}" data-f="horario" value="${h(e.horario||'')}" placeholder="ex.: 17:05 às 01:00"></label>
-  </div><div class="emp-actions"><label class="small" style="display:flex;gap:6px;align-items:center;white-space:nowrap;font-weight:700"><input type="checkbox" data-c="employees" data-i="${i}" data-f="lider" ${e.lider?'checked':''} style="width:20px;height:20px"> Líder (faz a conferência final)</label><span style="flex:1"></span><button class="btn small" data-act="csaiu" data-i="${i}" style="white-space:nowrap">${S.saiuArm===i?'Confirmar saída':'Saiu da empresa'}</button><button class="btn ghost small" data-act="cdel" data-v="employees" data-i="${i}" style="color:var(--bad)">Apagar</button></div></div>`).join('')+((E.exFunc||[]).length?`<div class="small muted" style="margin:14px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Saíram da empresa</div>`+(E.exFunc||[]).map((e,i)=>`<div class="edit-row" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${h(e.name)} <span class="small muted">· saiu em ${fmtDate(e.saiu||S.keys.date)}</span></span><button class="btn small" data-act="cvoltou" data-i="${i}">Voltou</button></div>`).join(''):''),'+ Funcionário','Coloque o aniversário como dia/mês (ex.: 15/03): ele aparece no Painel e a pessoa recebe um parabéns ao entrar. A função define qual checklist a pessoa vê. Quem é marcado como Líder também faz a conferência final do fechamento. Só quem é da cozinha entra no rodízio de limpeza. Quem entra ou sai muda a vez a partir desta semana.');
+  </div><div class="emp-actions"><label class="small" style="display:flex;gap:6px;align-items:center;white-space:nowrap;font-weight:700"><input type="checkbox" data-c="employees" data-i="${i}" data-f="lider" ${e.lider?'checked':''} style="width:20px;height:20px"> Líder (faz a conferência final)</label><span style="flex:1"></span><button class="btn small${S.saiuArm===i?' primary':''}" data-act="csaiu" data-i="${i}" style="white-space:nowrap">${S.saiuArm===i?'Confirmar saída':'Saiu da empresa'}</button>${S.saiuArm===i?saiuPrevia(i):''}<button class="btn ghost small" data-act="cdel" data-v="employees" data-i="${i}" style="color:var(--bad)">Apagar</button></div></div>`).join('')+((E.exFunc||[]).length?`<div class="small muted" style="margin:14px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Saíram da empresa</div>`+(E.exFunc||[]).map((e,i)=>`<div class="edit-row" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${h(e.name)} <span class="small muted">· saiu em ${fmtDate(e.saiu||S.keys.date)}</span></span><button class="btn small" data-act="cvoltou" data-i="${i}">Voltou</button></div>`).join(''):''),'+ Funcionário','Coloque o aniversário como dia/mês (ex.: 15/03): ele aparece no Painel e a pessoa recebe um parabéns ao entrar. A função define qual checklist a pessoa vê. Quem é marcado como Líder também faz a conferência final do fechamento. Só quem é da cozinha entra no rodízio de limpeza. Quem entra ou sai muda a vez a partir desta semana.');
     out+=sec('Tarefas do checklist','tasks',(E.tasks||[]).map((t,i)=>`<div class="edit-row task"><input type="text" id="c-tasks-${i}-title" data-c="tasks" data-i="${i}" data-f="title" value="${h(t.title)}" aria-label="Tarefa"><select data-c="tasks" data-i="${i}" data-f="phase" aria-label="Momento">${PHASES.map(([p,l])=>`<option value="${p}" ${t.phase===p?'selected':''}>${l}</option>`).join('')}</select><select data-c="tasks" data-i="${i}" data-f="turno" aria-label="Turno">${tOpts(t.turno||'todos')}</select><select data-c="tasks" data-i="${i}" data-f="funcao" aria-label="Função">${fOpts(fOf(t),true)}</select><label class="small" style="display:flex;gap:4px;align-items:center;white-space:nowrap"><input type="checkbox" data-c="tasks" data-i="${i}" data-f="valor" ${t.valor?'checked':''}> Pede valor</label><button class="x" data-act="cdel" data-v="tasks" data-i="${i}" aria-label="Remover">×</button></div>`).join(''),'+ Tarefa','"Pede valor" serve para anotar número, como a temperatura da geladeira.');
   }
   if(cur==='itens'){
@@ -1951,6 +2001,7 @@ document.addEventListener('click',e=>{if(e.target&&e.target.id==='modal'){e.targ
   if(a==='copyneed'){const x=storeStats(v);const txt='Reposição '+storeName(v)+' – '+fmtDate(S.keys.date)+'\n'+x.need.map(r=>{const p=rPrec(r)!==''?rPrec(r):(r.sug!=null?fmtN(r.sug)+' (sugerido)':'');const t=rTem(r);return '• '+r.name+': '+(p?'precisa '+p:'')+(p&&t?' ':'')+(t?(p?'(tem '+t+')':'tem '+t):'')}).join('\n');
     const done=()=>toast('Lista copiada.');try{navigator.clipboard.writeText(txt).then(done,()=>toast('Não deu para copiar. Selecione a lista na tela.'))}catch(err){toast('Não deu para copiar.')}return}
   if(a==='hstore'){S.hist.store=v;render();return}
+  if(a==='repoprint'){printRepo(S.store,!!S.repoAm);return}
   if(a==='pkindb'){S.pr.kind=v;render();return}
   if(a==='mphaseb'){S.mon.phase=v;render();return}
   if(a==='fmonth'){const [y,m]=S.fol.month.split('-').map(Number);S.fol.month=new Date(Date.UTC(y,m-1+(+v),1)).toISOString().slice(0,7);render();return}
@@ -2062,7 +2113,8 @@ async function saveCfg(okMsg){
   E.tasks=(E.tasks||[]).filter(x=>x.title.trim());E.items=(E.items||[]).filter(x=>x.name.trim());E.categories=catList(E);E.producao=(E.producao||[]).filter(x=>(x.name||'').trim());E.areas=(E.areas||[]).filter(x=>x.name.trim());
   E.employees=E.employees.map(x=>isGestorF(x)?Object.assign({},x,{turno:'todos',lider:false}):x);
   {const tt=new Set(E.turnos&&E.turnos.length?E.turnos:['noite']);E.employees.forEach(x=>{if(x.turno==='manha'||x.turno==='noite')tt.add(x.turno)});const novo=['manha','noite'].filter(t=>tt.has(t));if(novo.join()!==(E.turnos||['noite']).join()){E.turnos=novo;okMsg=(okMsg?okMsg+' ':'')+'A loja agora tem os turnos: '+novo.map(t=>TURNOS[t]).join(' e ')+'.'}}
-  try{await S.db.doc('config/'+s).set(E);S.dirty=false;S.edit=null;toast(okMsg||'Configuração salva.');render()
+  try{const rz=congelarRodizio(s,E);E.rotFix=rz.fix;if(rz.mov.length)okMsg=(okMsg||'Configuração salva.')+' Limpezas pendentes desta semana: '+rz.mov.map(m=>m.area+' → '+m.para).join(', ')+'.';
+    await S.db.doc('config/'+s).set(E);S.dirty=false;S.edit=null;toast(okMsg||'Configuração salva.');render()
     const gs=E.employees.filter(isGestorF);const exIds=(E.exFunc||[]).map(x=>x.id);
     for(const st of STORES){if(st.id===s)continue;const oc=S.cfg[st.id];if(!oc)continue;let mud=false;
       let emps=(oc.employees||[]).map(o=>{const g=gs.find(x=>x.id===o.id);if(g&&JSON.stringify(g)!==JSON.stringify(o)){mud=true;return Object.assign({},g)}return o});
