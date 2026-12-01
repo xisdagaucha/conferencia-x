@@ -1180,7 +1180,9 @@ function storeStats(s){
 }
 
 function niverNorm(v){const m=String(v||'').match(/^\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/);if(!m)return '';const d=+m[1],mo=+m[2];if(d<1||d>31||mo<1||mo>12)return '';return String(d).padStart(2,'0')+'/'+String(mo).padStart(2,'0')}
-function aniversariantes(){const L=[];const vis={};STORES.forEach(st=>((S.cfg[st.id]||{}).employees||[]).forEach(e=>{const n=niverNorm(e.niver);if(isGestorF(e)){if(vis[e.id])return;vis[e.id]=1}if(n)L.push({st:st.id,e,n,d:+n.slice(0,2),m:+n.slice(3)})}));return L}
+function aniversariantes(){const L=[];const vis={};STORES.forEach(st=>((S.cfg[st.id]||{}).employees||[]).forEach(e=>{const n=niverNorm(e.niver);if(!n)return;
+  // gestor aparece nas duas lojas: entra uma vez só (a primeira cópia que tiver o aniversário preenchido)
+  if(isGestorF(e)){const k=e.id||e.name;if(vis[k])return;vis[k]=1}L.push({st:st.id,e,n,d:+n.slice(0,2),m:+n.slice(3)})}));return L}
 function spDate(){return new Date(Date.now()-3*3600e3).toISOString().slice(0,10)}
 function niverHoje(e){const n=niverNorm(e&&e.niver);const t=spDate();return !!n&&n===t.slice(8,10)+'/'+t.slice(5,7)}
 // ---------- recados de parabéns (ficam no dia do aniversário: days/<loja>_<data>) ----------
@@ -1211,7 +1213,7 @@ function niverBanner(me){
     ${eu?`<div class="nb-eu"><span class="nb-tag">É hoje!</span><div class="nb-big">Feliz aniversário, ${h(me.name)}!</div><p>A equipe Xis da Gaúcha deseja um dia incrível. Hoje é a sua folga de aniversário.</p>${meusRecados.length?`<div class="nb-sub">Recados da equipe</div>${parabBox(meSt,me,false)}`:''}</div>`:meusRecados.length?`<div class="nb-eu"><span class="nb-tag">Recados do seu aniversário</span><p>A equipe deixou ${meusRecados.length===1?'um recado':meusRecados.length+' recados'} para você:</p>${parabBox(meSt,me,false)}</div>`:''}
     ${alvo.map(x=>{const df=niverDiff(x.e);return `<div class="nb-hoje"><span class="nb-tag">${tag(df)}</span><div class="nb-big">${h(x.e.name)}</div><p>${txt(x,df)}</p>${parabBox(x.st,x.e,!!(S.auth))}</div>`}).join('')}
     ${L.length?`<div class="nb-head">Aniversariantes de ${MESES[mes-1]}</div>
-    <div class="nb-list">${L.map(x=>`<div class="nb-item ${niverHoje(x.e)?'today':x.d<tday?'past':''}"><div class="nb-date"><b>${x.n.slice(0,2)}</b><span>${MESES[x.m-1].slice(0,3)}</span></div><div class="nb-name">${h(x.e.name)}${STORES.length>1?`<small>${h(STORES.find(s=>s.id===x.st).short)}</small>`:''}</div>${niverHoje(x.e)?'<span class="nb-pill">Hoje</span>':''}</div>`).join('')}</div>`:''}
+    <div class="nb-list">${L.map(x=>`<div class="nb-item ${niverHoje(x.e)?'today':x.d<tday?'past':''}"><div class="nb-date"><b>${x.n.slice(0,2)}</b><span>${MESES[x.m-1].slice(0,3)}</span></div><div class="nb-name">${h(x.e.name)}${STORES.length>1?`<small>${isGestorF(x.e)?'Gestão':h(STORES.find(s=>s.id===x.st).short)}</small>`:''}</div>${niverHoje(x.e)?'<span class="nb-pill">Hoje</span>':''}</div>`).join('')}</div>`:''}
   </section>`;
 }
 function niverEquipe(me){
@@ -1223,7 +1225,7 @@ function niverEquipe(me){
 function viewPainel(){
   const mesAtual=+spDate().slice(5,7);const ani=aniversariantes();const hoje=ani.filter(x=>niverHoje(x.e));const doMes=ani.filter(x=>x.m===mesAtual).sort((a,b)=>a.d-b.d);
   const niverBox=(hoje.length?`<div class="niver-hoje"><span class="label" style="color:inherit;opacity:.85">Aniversário hoje</span><b>${hoje.map(x=>h(x.e.name)).join(', ')}</b></div>`:'')
-    +(doMes.length?`<section class="panel"><div class="panel-b"><div class="label" style="margin-bottom:8px">Aniversariantes de ${MESES[mesAtual-1].toLowerCase()}</div><div class="list-inline">${doMes.map(x=>`<span class="chip ${niverHoje(x.e)?'ok':''}">${x.n.slice(0,2)}/${x.n.slice(3)} · ${h(x.e.name)}${STORES.length>1?' · '+h(STORES.find(s=>s.id===x.st).short):''}</span>`).join('')}</div></div></section>`:'');
+    +(doMes.length?`<section class="panel"><div class="panel-b"><div class="label" style="margin-bottom:8px">Aniversariantes de ${MESES[mesAtual-1].toLowerCase()}</div><div class="list-inline">${doMes.map(x=>`<span class="chip ${niverHoje(x.e)?'ok':''}">${x.n.slice(0,2)}/${x.n.slice(3)} · ${h(x.e.name)}${STORES.length>1?' · '+(isGestorF(x.e)?'Gestão':h(STORES.find(s=>s.id===x.st).short)):''}</span>`).join('')}</div></div></section>`:'');
  let out=`<div class="stack">${niverBanner(null)}<p class="muted" style="margin:0">Hoje, ${fmtDate(S.keys.date)} · semana de limpeza ${fmtDM(S.keys.week)} a ${fmtDM(addDays(S.keys.week,6))}. Tudo aqui atualiza sozinho quando a equipe marca.</p><div class="stores">`;
   STORES.forEach(st=>{
     const x=storeStats(st.id);
