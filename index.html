@@ -1015,12 +1015,13 @@ function viewChecklist(mode){
   out+=`</div></section>`;
 
   const rot=rotation(S.store,S.keys.wk);const wk=(S.week[S.store]||{}).areas||{};
-  const areas=sortAreas((c.areas||[]).filter(a=>mT(a.turno,S.turno,S.store)&&fOf(a)===myF));
+  // todos da função veem as limpezas da semana (inclusive quem é de outro turno, ex.: manhã), mesmo sem estar no rodízio
+  const areas=sortAreas((c.areas||[]).filter(a=>fOf(a)===myF||(!myF&&mT(a.turno,S.turno,S.store))));const foraRod=!!emp&&!areas.some(a=>mT(a.turno,S.turno,S.store));
   const mine=sortAreas((c.areas||[]).filter(a=>rot[a.id]===S.me));
   const others=areas.filter(a=>rot[a.id]!==S.me);
   if(!areas.length&&!mine.length)return out+'</div>';
   out+=`<section class="panel"><div class="panel-h"><h2>Minha limpeza da semana</h2><span class="chip num">${fmtDM(S.keys.week)} a ${fmtDM(addDays(S.keys.week,6))}</span></div><div class="panel-b">`;
-  if(!mine.length)out+=`<p class="muted" style="margin:0 0 12px">Nenhuma limpeza pesada ficou com você nesta semana.</p>`;
+  if(!mine.length)out+=foraRod?`<p class="muted" style="margin:0 0 12px">Você não está no rodízio das limpezas pesadas, mas pode ver todas aqui. Se limpar alguma, toque em “Eu limpei” e tire a foto.</p>`:`<p class="muted" style="margin:0 0 12px">Nenhuma limpeza pesada ficou com você nesta semana.</p>`;
   else out+=`<div class="clean" style="margin-bottom:14px">${mine.map(a=>{const r=wk[a.id]||{};const e=areaEstado(a,r);const dd=dataDoDia(a.dia);return `<div class="ccard mine ${e}"><div class="cday"><b>${diaNome(a.dia)}${dd?' '+fmtDM(dd):''}</b>${e==='atrasado'?'<span class="chip bad">Atrasado</span>':e==='hoje'?'<span class="chip me">Hoje</span>':''}</div><div class="t">${h(a.name)}</div>${carryDe(S.store,a.id)&&!r.done?'<span class="chip cobra" title="Não foi feita na semana passada">🔁 Ficou da semana passada</span>':''}${refazerChip(r)}${cobrancaChip(r)}
     ${a.proc?`<div class="small"><span class="muted">Como:</span> ${h(a.proc)}</div>`:''}${a.prod?`<div class="small"><span class="muted">Produto:</span> ${h(a.prod)}</div>`:''}
     ${r.done?`<span class="chip ok">Limpo por ${h(r.by)} · ${fmtWhen(r.at)}</span>${faltaFoto(a,r)?`<div class="notice warn" style="margin:6px 0">📷 Esta limpeza pede <b>${fotosMin(a)} fotos</b>. Falta${faltaFoto(a,r)>1?'m':''} <b>${faltaFoto(a,r)}</b>.</div>`:''}<div style="display:flex;gap:6px;flex-wrap:wrap">${r.foto?fotoBtn(S.store,S.keys.week,a.id):''}${S.upl===a.id?'<button class="btn small" disabled>Enviando foto…</button>':r.foto?(faltaFoto(a,r)?fotoProx(a,r):(r.nf||1)<MAXFOTOS?`<button class="btn small" data-act="fotomais" data-id="${a.id}">${CAM}+ Mais uma foto</button>`:''):`<button class="btn ghost small" data-act="fotoarea" data-id="${a.id}">Enviar foto</button>`}<button class="btn ghost small" data-act="area" data-id="${a.id}" data-v="0">Desfazer</button>${reacaoChip(r)}${reacaoBtns(S.store,a.id,r)}</div>`
