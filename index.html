@@ -436,6 +436,7 @@ table.folg tfoot td{border-top:2px solid var(--line)}
 .obs-chip{background:#fdecc8;border:1px solid #e9b44c;color:#7a4b00;font-weight:600;display:inline-flex;align-items:center;gap:6px}.obs-chip small{font-weight:400;opacity:.8}.obs-x{border:1px solid #2e9e44;background:#fff;color:#2e9e44;border-radius:999px;min-width:28px;height:28px;font-weight:700;cursor:pointer;padding:0 6px}
 @media (max-width:560px){.row{flex-wrap:wrap}.row .txt{flex:1 1 100%}}
 .fol-n{display:block;font-size:11px;opacity:.75;font-weight:600}.cal-d.seg .cal-who,.cal-d.fechado .cal-who{opacity:.85}
+@media (max-width:560px){.cal-hoje{display:none}}
 </style>
 
 <header class="brandbar"><div class="wrap">
@@ -934,16 +935,16 @@ function render(){try{document.body.dataset.tab=S.tab||''}catch(e){}
     const T=[['painel','Painel'],['checklist','Checklist'],['reposicao','Reposição'],['producao','Produção'],['historico','Histórico'],['relatorios','Relatórios'],['rodizio','Rodízio'],['folgas','Folgas'],['mensal','Controle mensal'],['imprimir','Imprimir'],['config','Configurar']];
     tabsEl.className='tabs tiles';tabsEl.innerHTML=T.map(tile).join('');
   }else{
-    const myE=(S.cfg[S.store]&&(S.cfg[S.store].employees||[]).find(e=>e.name===S.me))||{};const TT=isGestorF(myE)?[]:[['checklist','Checklist']];if(!isGestorF(myE)&&temBS(S.store,S.turno,myE))TT.push(['banhsal','Banheiro e salão']);TT.push(['reposicao','Reposição']);if(prodList(S.store).some(p=>prodAtivo(p)))TT.push(['producao','Produção']);
+    const myE=(S.cfg[S.store]&&(S.cfg[S.store].employees||[]).find(e=>e.name===S.me))||{};const TT=isGestorF(myE)?[]:[['checklist','Checklist']];if(!isGestorF(myE)&&temBS(S.store,S.turno,myE))TT.push(['banhsal','Banheiro e salão']);TT.push(['reposicao','Reposição']);if(prodList(S.store).some(p=>prodAtivo(p)))TT.push(['producao','Produção']);if(!isGestorF(myE))TT.push(['minhasfolgas','Folgas']);
     if(!TT.some(x=>x[0]===S.tab))S.tab=TT[0][0];
-    tabsEl.className='tabs tiles '+(TT.length===3?'three':'two');tabsEl.innerHTML=TT.map(tile).join('');
+    tabsEl.className='tabs tiles '+(TT.length===3?'three':TT.length===2?'two':'');tabsEl.innerHTML=TT.map(tile).join('');
   }
   tabsEl.hidden=false;
   const v=document.getElementById('view');
   if(!S.db){v.innerHTML='<div class="empty">Abra este checklist pelo link do Claude para carregar os dados das lojas.</div>';return}
   if(!S.cfgLoaded||!S.accLoaded){v.innerHTML='<div class="empty">Carregando dados das lojas…</div>';return}
   const tab=S.tab;
-  v.innerHTML=tab==='folgas'?viewFolgas():tab==='relatorios'?viewRel():tab==='imprimir'?viewImprimir():tab==='mensal'?viewMensal():tab==='painel'?viewPainel():tab==='historico'?viewHist():tab==='rodizio'?viewRodizio():tab==='config'?viewConfig():tab==='banhsal'?viewChecklist('bs'):tab==='producao'?viewProducao():tab==='reposicao'?viewRepo():viewChecklist();
+  v.innerHTML=tab==='minhasfolgas'?viewFolgasFunc():tab==='folgas'?viewFolgas():tab==='relatorios'?viewRel():tab==='imprimir'?viewImprimir():tab==='mensal'?viewMensal():tab==='painel'?viewPainel():tab==='historico'?viewHist():tab==='rodizio'?viewRodizio():tab==='config'?viewConfig():tab==='banhsal'?viewChecklist('bs'):tab==='producao'?viewProducao():tab==='reposicao'?viewRepo():viewChecklist();
   if(tab==='reposicao')applyRepoFilter();
   if(tab==='config')applyCfgFilter();
   if(keep){const el=document.getElementById(keep.id);if(el){el.focus();if(el.value!==keep.v&&el.type!=='date'&&el.tagName!=='SELECT')el.value=keep.v;try{el.setSelectionRange(keep.s,keep.s)}catch(e){}}}
@@ -962,7 +963,7 @@ const ICONS={
   relatorios:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   producao:'<path d="M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z"/><path d="M2 11h20"/><path d="M8 4c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3M16 4c0 1.5 1.5 1.5 1.5 3"/>',
   config:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
-};
+};ICONS.minhasfolgas=ICONS.folgas;
 function pick(act,cur,opts){return `<div class="pick" role="group">${opts.map(([v,l])=>`<button data-act="${act}" data-v="${h(v)}" aria-pressed="${cur===v}">${h(l)}</button>`).join('')}</div>`}
 function seg(act,cur,opts){return `<div class="seg" role="group">${opts.map(([v,l])=>`<button data-act="${act}" data-v="${h(v)}" aria-pressed="${cur===v}">${h(l)}</button>`).join('')}</div>`}
 
@@ -1305,6 +1306,29 @@ function viewFolgas5x2(){
 async function setDiaFolga(k,d){if(new Date(d+'T00:00:00Z').getUTCDay()===1){toast('Segunda já é folga de todos.');return}
   const ym=d.slice(0,7);const f=S.folgas[ym]=Object.assign({},S.folgas[ym]||{});f.dias=Object.assign({},f.dias||{});const arr=(f.dias[k]||[]).slice();const i=arr.indexOf(d);if(i>=0)arr.splice(i,1);else arr.push(d);arr.sort();f.dias[k]=arr;render();
   try{const ref=S.db.doc('folgas/'+ym);try{await ref.update({dias:{[k]:arr}})}catch(e){if(e&&e.code==='invalid_argument')await ref.set({mes:ym,dias:{[k]:arr}});else throw e}}catch(e){toast('Não foi possível salvar. Só a gestora pode mudar as folgas.')}}
+// Folgas para o funcionário: calendário só de leitura da loja dele (mês atual e o próximo, se a gestora liberou)
+function viewFolgasFunc(){
+  const st=S.store;const c=S.cfg[st]||{};const me=(c.employees||[]).find(e=>e.name===S.me);if(!me)return '<div class="empty">Funcionário não encontrado.</div>';
+  const hoje=S.keys.date;const atual=hoje.slice(0,7);const prox=addMonthsYM(atual,1);
+  let ym=S.mfMes||atual;if(ym<atual||(ym>atual&&!folgaVisivel(ym)))ym=atual;S.mfMes=ym;const [y,m]=ym.split('-').map(Number);
+  const rows=folEmps(st);const podeProx=folgaVisivel(prox);
+  const minhas=[];const nd=new Date(Date.UTC(y,m,0)).getUTCDate();for(let i=1;i<=nd;i++){const d=ym+'-'+String(i).padStart(2,'0');if(isFolga(st,me,d)&&new Date(d+'T00:00:00Z').getUTCDay()!==1)minhas.push(d)}
+  const ct=folConta(st,me,ym);const pf=proximaFolga(st,me);
+  let out=`<section class="panel"><div class="panel-h"><h2>Folgas · ${MESES[m-1]} ${y}</h2><div class="seg" style="min-width:220px"><button data-act="mfmes" data-v="${atual}" aria-pressed="${ym===atual}">${MESES[+atual.slice(5)-1]}</button><button data-act="mfmes" data-v="${prox}" aria-pressed="${ym===prox}" ${podeProx?'':'disabled title="A gestora ainda está organizando"'}>${MESES[+prox.slice(5)-1]}${podeProx?'':' 🔒'}</button></div></div>
+  <div class="panel-b stack" style="gap:8px">
+    ${pf&&ym===atual?`<div class="folga-me">Sua próxima folga${isNiver(me,pf)?' (aniversário)':''}: <b>${DIAS_SEM[new Date(pf+'T00:00:00Z').getUTCDay()]}, ${fmtDate(pf)}</b></div>`:''}
+    <div><b>Suas folgas em ${MESES[m-1]}</b> <span class="chip">${ct.tot} no mês, contando as segundas</span></div>
+    <div class="list-inline">${minhas.length?minhas.map(d=>`<span class="chip ${d<hoje?'':'ok'}">${DIAS_SEM[new Date(d+'T00:00:00Z').getUTCDay()].slice(0,3)} ${fmtDM(d)}${lojaFechada(st,d)?' · loja fechada':isNiver(me,d)&&!diasFolga(st,me).has(d)?' · aniversário 🎂':''}</span>`).join(''):'<span class="muted">Nenhuma folga marcada ainda além das segundas.</span>'}</div>
+    ${!podeProx&&ym===atual?`<p class="small muted" style="margin:0">As folgas de ${MESES[+prox.slice(5)-1]} aparecem aqui quando a gestora liberar.</p>`:''}
+  </div>
+  <div class="cal"><div class="cal-h">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>`<div>${x}</div>`).join('')}</div>
+  ${semanasDom(ym).map(w=>`<div class="cal-w">${[0,1,2,3,4,5,6].map(j=>{const d=addDays(w,j);const fora=d.slice(0,7)!==ym;const n=+d.slice(8);const seg=j===1;const fech=lojaFechada(st,d);const meu=isFolga(st,me,d);
+    const quem=fora?[]:rows.filter(r=>isFolga(r.st,r.e,d));const tag=d===hoje?'<span class="cal-hoje">HOJE</span>':'';
+    return `<div class="cal-d ${seg?'seg':''} ${fech?'fechado':''} ${meu&&!seg&&!fech?'meu':''} ${fora?'fora':''} ${d===hoje?'hoje':''}" style="cursor:default"><span class="cal-n">${n}${fech?' 🔒':''}${tag}${meu&&!seg&&!fech?' <span class="cal-f">F</span>':''}</span>${seg?'<span class="cal-closed">Segunda · fechado</span>':fech?'<span class="cal-closed">Loja fechada</span>':''}
+      <span class="cal-who">${seg||fech?'':quem.map(r=>`<span class="${r.e.id===me.id?'eu':''}">${h(r.e.name)}${isNiver(r.e,d)?' 🎂':''}</span>`).join('')}</span></div>`}).join('')}</div>`).join('')}
+  </div><p class="small muted" style="padding:10px 16px 14px;margin:0">Verde = sua folga · nomes no dia = quem está de folga · segunda e dia de loja fechada = folga de todos · 🎂 = aniversário. Dúvidas ou troca de folga: fale com a gestora.</p></section>`;
+  return out}
+function addMonthsYM(ym,k){const [y,m]=ym.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+k,1));return d.toISOString().slice(0,7)}
 function viewFolgas(){
   const F=S.fol;if(!F.month)F.month=S.keys.date.slice(0,7);const ym=F.month;if(ym>=FOLGA_5X2.slice(0,7))return viewFolgas5x2();const [y,m]=ym.split('-').map(Number);
   const doms=domingosMes(ym);const rows=folEmps(F.store);
@@ -2015,6 +2039,7 @@ document.addEventListener('click',e=>{if(e.target&&e.target.id==='modal'){e.targ
   if(a==='copyneed'){const x=storeStats(v);const txt='Reposição '+storeName(v)+' – '+fmtDate(S.keys.date)+'\n'+x.need.map(r=>{const p=rPrec(r)!==''?rPrec(r):(r.sug!=null?fmtN(r.sug)+' (sugerido)':'');const t=rTem(r);return '• '+r.name+': '+(p?'precisa '+p:'')+(p&&t?' ':'')+(t?(p?'(tem '+t+')':'tem '+t):'')}).join('\n');
     const done=()=>toast('Lista copiada.');try{navigator.clipboard.writeText(txt).then(done,()=>toast('Não deu para copiar. Selecione a lista na tela.'))}catch(err){toast('Não deu para copiar.')}return}
   if(a==='hstore'){S.hist.store=v;render();return}
+  if(a==='mfmes'){S.mfMes=b.dataset.v;render();return}
   if(a==='repoprint'){printRepo(S.store,!!S.repoAm);return}
   if(a==='pkindb'){S.pr.kind=v;render();return}
   if(a==='mphaseb'){S.mon.phase=v;render();return}
