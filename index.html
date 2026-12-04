@@ -413,7 +413,11 @@ table.folg tfoot td{border-top:2px solid var(--line)}
 .cal-d.trav{cursor:default;background:var(--surface2)}
 .cal-d.seg{background:var(--surface2);cursor:default}
 .cal-d.fora{opacity:.4}
-.cal-d.hoje{box-shadow:inset 0 0 0 2px var(--ink)}
+.cal-d.hoje{box-shadow:inset 0 0 0 3px #e0a800;background:#fff6cc}
+.cal-d.hoje.meu{background:linear-gradient(#fff6cc 0 26px,var(--erva-soft) 26px)}
+.cal-hoje{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:99px;background:#e0a800;color:#1d1600;font-size:10px;font-weight:800;letter-spacing:.04em;vertical-align:middle}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cal-d.hoje{background:#3a3110}:root:not([data-theme="light"]) .cal-d.hoje.meu{background:linear-gradient(#3a3110 0 26px,var(--erva-soft) 26px)}}
+:root[data-theme="dark"] .cal-d.hoje{background:#3a3110}
 .cal-d.meu{background:#dff5df;border:2px solid #28c850}
 .cal-n{font-weight:800;font-size:15px;display:flex;align-items:center;gap:6px}
 .cal-f{background:#28c850;color:#07110a;border-radius:6px;padding:0 6px;font-size:12px}
@@ -1285,14 +1289,14 @@ function viewFolgas5x2(){
   ${a.sem0.length||a.semX.length?`<div class="panel-b" style="padding-bottom:0">${a.sem0.length?`<span class="chip bad">⚠ ${h(sel.e.name)} sem folga na semana de ${a.sem0.join(', ')}</span> `:''}${a.semX.length?`<span class="chip me">${h(sel.e.name)} com 2 folgas na semana de ${a.semX.join(', ')}</span>`:''}</div>`:''}
   <div class="cal"><div class="cal-h">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>`<div>${x}</div>`).join('')}</div>
   ${semanasDom(ym).map(w=>`<div class="cal-w">${[0,1,2,3,4,5,6].map(j=>{const d=addDays(w,j);const i=(j+6)%7;const fora=d.slice(0,7)!==ym;const n=+d.slice(8);
-    if(i===0)return `<div class="cal-d seg ${fora?'fora':''}"><span class="cal-n">${n}</span><span class="cal-closed">Segunda · fechado</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</div>`;
+    if(i===0)return `<div class="cal-d seg ${fora?'fora':''} ${d===hoje?'hoje':''}"><span class="cal-n">${n}${d===hoje?'<span class="cal-hoje">HOJE</span>':''}</span><span class="cal-closed">Segunda · fechado</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</div>`;
     const quem=rows.filter(({st,e})=>isFolga(st,e,d));const meu=isFolga(sel.st,sel.e,d);const nv=isNiver(sel.e,d);
     const antes=d<FOLGA_5X2;const lojasF=F.store==='todas'?[...new Set(rows.map(r=>r.st))]:[F.store];const fech=lojasF.length&&lojasF.every(st=>lojaFechada(st,d));const algumF=lojasF.filter(st=>lojaFechada(st,d));
     const pode=F.modo==='fecha'?!antes:(!antes||i===6);
     const act=F.modo==='fecha'?`data-act="ffecha" data-v="${d}"`:antes?(i===6?`data-act="fset" data-k="${k}" data-v="${d}"`:''):`data-act="fdia" data-k="${k}" data-v="${d}"`;
-    if(fech||algumF.length){return `<${pode?'button':'div'} class="cal-d fechado ${fora?'fora':''} ${d===hoje?'hoje':''}" ${pode&&F.modo==='fecha'?act:''} ${pode&&F.modo!=='fecha'?'disabled':''}><span class="cal-n">${n} 🔒</span><span class="cal-closed">Loja fechada${lojasF.length>1&&!fech?' ('+algumF.map(st=>h((STORES.find(x=>x.id===st)||{}).short||st)).join(', ')+')':''}</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</${pode?'button':'div'}>`}
+    if(fech||algumF.length){return `<${pode?'button':'div'} class="cal-d fechado ${fora?'fora':''} ${d===hoje?'hoje':''}" ${pode&&F.modo==='fecha'?act:''} ${pode&&F.modo!=='fecha'?'disabled':''}><span class="cal-n">${n} 🔒${d===hoje?'<span class="cal-hoje">HOJE</span>':''}</span><span class="cal-closed">Loja fechada${lojasF.length>1&&!fech?' ('+algumF.map(st=>h((STORES.find(x=>x.id===st)||{}).short||st)).join(', ')+')':''}</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</${pode?'button':'div'}>`}
     return `<${pode?'button':'div'} class="cal-d ${fora?'fora':''} ${meu?'meu':''} ${d===hoje?'hoje':''} ${pode?'':'trav'}" ${pode?act:''} ${pode?`aria-pressed="${meu}" aria-label="${n} de ${MESES[+d.slice(5,7)-1]}${meu?': folga de '+h(sel.e.name):''}"`:''}>
-      <span class="cal-n">${n}${meu?` <span class="cal-f">${nv&&!diasFolga(sel.st,sel.e).has(d)?'A':'F'}</span>`:''}</span>
+      <span class="cal-n">${n}${d===hoje?'<span class="cal-hoje">HOJE</span>':''}${meu?` <span class="cal-f">${nv&&!diasFolga(sel.st,sel.e).has(d)?'A':'F'}</span>`:''}</span>
       <span class="cal-who">${quem.map(({st,e})=>`<span class="${fkey(st,e)===k?'eu':''}">${h(e.name)}${isNiver(e,d)?' 🎂':''}</span>`).join('')}</span>
       ${antes&&i!==6?'<span class="cal-closed small">só domingo</span>':''}</${pode?'button':'div'}>`}).join('')}</div>`).join('')}
   </div>
