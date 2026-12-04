@@ -431,6 +431,7 @@ table.folg tfoot td{border-top:2px solid var(--line)}
 .cal-d.fechado{background:repeating-linear-gradient(135deg,var(--surface2),var(--surface2) 8px,transparent 8px,transparent 16px);border:2px dashed var(--muted)}
 .obs-chip{background:#fdecc8;border:1px solid #e9b44c;color:#7a4b00;font-weight:600;display:inline-flex;align-items:center;gap:6px}.obs-chip small{font-weight:400;opacity:.8}.obs-x{border:1px solid #2e9e44;background:#fff;color:#2e9e44;border-radius:999px;min-width:28px;height:28px;font-weight:700;cursor:pointer;padding:0 6px}
 @media (max-width:560px){.row{flex-wrap:wrap}.row .txt{flex:1 1 100%}}
+.fol-n{display:block;font-size:11px;opacity:.75;font-weight:600}.cal-d.seg .cal-who,.cal-d.fechado .cal-who{opacity:.85}
 </style>
 
 <header class="brandbar"><div class="wrap">
@@ -1257,6 +1258,9 @@ function semearDezembro(){const ym=FOLGA_5X2.slice(0,7);const f=S.folgas[ym]||{}
   const dias=Object.assign({},f.dias||{});folEmps('todas').forEach(({st,e})=>{const k=fkey(st,e);if(dias[k]&&dias[k].length)return;const L=[];for(const [d,v] of folgasDom(st,e))if(d.slice(0,7)===ym&&d<'2026-12-16'&&v!=='A')L.push(d);if(L.length)dias[k]=L.sort()});
   S.folgas[ym]=Object.assign({},f,{dias,semeado:true});render();
   const ref=S.db.doc('folgas/'+ym);ref.update({dias,semeado:true}).catch(e=>ref.set({mes:ym,dias,semeado:true})).catch(()=>{}).finally(()=>{S.semeando=false})}
+function folConta(st,e,ym){const r={tot:0,seg:0,fech:0,niver:0,esc:0};const [y,m]=ym.split('-').map(Number);const nd=new Date(Date.UTC(y,m,0)).getUTCDate();
+  for(let i=1;i<=nd;i++){const d=ym+'-'+String(i).padStart(2,'0');if(!isFolga(st,e,d))continue;r.tot++;
+    if(new Date(d+'T00:00:00Z').getUTCDay()===1)r.seg++;else if(lojaFechada(st,d))r.fech++;else if(isNiver(e,d))r.niver++;else r.esc++}return r}
 function viewFolgas5x2(){
   const F=S.fol;const ym=F.month;if(ym===FOLGA_5X2.slice(0,7))semearDezembro();const [y,m]=ym.split('-').map(Number);const rows=folEmps(F.store);
   if(!rows.some(({st,e})=>fkey(st,e)===F.emp))F.emp=rows.length?fkey(rows[0].st,rows[0].e):'';
@@ -1269,27 +1273,28 @@ function viewFolgas5x2(){
     <div class="field"><span class="label">O que marcar</span>${seg('fmodo',F.modo||'func',[['func','Folga do funcionário'],['fecha','🔒 Loja fechada (todos)']])}</div>
     ${F.modo==='fecha'?`<p class="small muted" style="margin:0">Toque nos dias em que a loja <b>${F.store==='todas'?'(todas as lojas)':h((STORES.find(x=>x.id===F.store)||{}).short||'')}</b> não vai abrir. Todo mundo fica de folga nesse dia e ninguém recebe limpeza. Toque de novo para abrir.</p>`:''}
     <div class="field"><span class="label">1. Escolha o funcionário</span><div class="fol-emps">${rows.map(({st,e})=>{const k=fkey(st,e);const a=folAvisos(st,e,ym);const ok=!a.sem0.length&&!a.semX.length;
-      return `<button class="fol-emp ${k===F.emp?'on':''}" data-act="fsel" data-v="${k}" aria-pressed="${k===F.emp}"><b>${h(e.name)}</b>${F.store==='todas'&&STORES.length>1?`<small>${h(STORES.find(x=>x.id===st).short)}</small>`:''}<span class="fol-st ${ok?'ok':'bad'}">${ok?'✓':'⚠ '+(a.sem0.length||'')+(a.semX.length?' +':'')}</span></button>`}).join('')}</div></div>
+      return `<button class="fol-emp ${k===F.emp?'on':''}" data-act="fsel" data-v="${k}" aria-pressed="${k===F.emp}"><b>${h(e.name)}</b>${F.store==='todas'&&STORES.length>1?`<small>${h(STORES.find(x=>x.id===st).short)}</small>`:''}<small class="fol-n">${folConta(st,e,ym).tot} folgas</small><span class="fol-st ${ok?'ok':'bad'}">${ok?'✓':'⚠ '+(a.sem0.length||'')+(a.semX.length?' +':'')}</span></button>`}).join('')}</div></div>
     <p class="small muted" style="margin:0"><b>2.</b> Toque nos dias do calendário para marcar ou tirar a folga de <b>${sel?h(sel.e.name):'—'}</b>. Cada dia mostra quem está de folga.</p>
   </div></section>`;
   if(!sel)return out+'<div class="empty">Nenhum funcionário nesta loja.</div></div>';
   const a=folAvisos(sel.st,sel.e,ym);const k=F.emp;
-  out+=`<section class="panel fol-main"><div class="panel-h"><h2>Folgas de ${MESES[m-1]} · ${h(sel.e.name)}</h2>${!a.sem0.length&&!a.semX.length?`<span class="chip ok">${h(sel.e.name)}: 1 folga por semana ✓</span>`:''}</div>
+  const ct=folConta(sel.st,sel.e,ym);
+  out+=`<section class="panel fol-main"><div class="panel-h"><h2>Folgas de ${MESES[m-1]} · ${h(sel.e.name)}</h2><span class="chip">${ct.tot} folgas no mês: ${[ct.seg?ct.seg+' segunda'+(ct.seg>1?'s':''):'',ct.fech?ct.fech+' loja fechada':'',ct.niver?'aniversário':'',ct.esc?ct.esc+' escolhida'+(ct.esc>1?'s':''):''].filter(Boolean).join(' + ')}</span>${!a.sem0.length&&!a.semX.length?`<span class="chip ok">${h(sel.e.name)}: 1 folga por semana ✓</span>`:''}</div>
   ${a.sem0.length||a.semX.length?`<div class="panel-b" style="padding-bottom:0">${a.sem0.length?`<span class="chip bad">⚠ ${h(sel.e.name)} sem folga na semana de ${a.sem0.join(', ')}</span> `:''}${a.semX.length?`<span class="chip me">${h(sel.e.name)} com 2 folgas na semana de ${a.semX.join(', ')}</span>`:''}</div>`:''}
   <div class="cal"><div class="cal-h">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<div>${x}</div>`).join('')}</div>
   ${semanasMes(ym).map(w=>`<div class="cal-w">${[0,1,2,3,4,5,6].map(i=>{const d=addDays(w,i);const fora=d.slice(0,7)!==ym;const n=+d.slice(8);
-    if(i===0)return `<div class="cal-d seg ${fora?'fora':''}"><span class="cal-n">${n}</span><span class="cal-closed">Fechado<br>folga de todos</span></div>`;
+    if(i===0)return `<div class="cal-d seg ${fora?'fora':''}"><span class="cal-n">${n}</span><span class="cal-closed">Segunda · fechado</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</div>`;
     const quem=rows.filter(({st,e})=>isFolga(st,e,d));const meu=isFolga(sel.st,sel.e,d);const nv=isNiver(sel.e,d);
     const antes=d<FOLGA_5X2;const lojasF=F.store==='todas'?[...new Set(rows.map(r=>r.st))]:[F.store];const fech=lojasF.length&&lojasF.every(st=>lojaFechada(st,d));const algumF=lojasF.filter(st=>lojaFechada(st,d));
     const pode=F.modo==='fecha'?!antes:(!antes||i===6);
     const act=F.modo==='fecha'?`data-act="ffecha" data-v="${d}"`:antes?(i===6?`data-act="fset" data-k="${k}" data-v="${d}"`:''):`data-act="fdia" data-k="${k}" data-v="${d}"`;
-    if(fech||algumF.length){return `<${pode?'button':'div'} class="cal-d fechado ${fora?'fora':''} ${d===hoje?'hoje':''}" ${pode&&F.modo==='fecha'?act:''} ${pode&&F.modo!=='fecha'?'disabled':''}><span class="cal-n">${n} 🔒</span><span class="cal-closed">Loja fechada${lojasF.length>1&&!fech?' ('+algumF.map(st=>h((STORES.find(x=>x.id===st)||{}).short||st)).join(', ')+')':''}<br>folga de todos</span></${pode?'button':'div'}>`}
+    if(fech||algumF.length){return `<${pode?'button':'div'} class="cal-d fechado ${fora?'fora':''} ${d===hoje?'hoje':''}" ${pode&&F.modo==='fecha'?act:''} ${pode&&F.modo!=='fecha'?'disabled':''}><span class="cal-n">${n} 🔒</span><span class="cal-closed">Loja fechada${lojasF.length>1&&!fech?' ('+algumF.map(st=>h((STORES.find(x=>x.id===st)||{}).short||st)).join(', ')+')':''}</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</${pode?'button':'div'}>`}
     return `<${pode?'button':'div'} class="cal-d ${fora?'fora':''} ${meu?'meu':''} ${d===hoje?'hoje':''} ${pode?'':'trav'}" ${pode?act:''} ${pode?`aria-pressed="${meu}" aria-label="${n} de ${MESES[+d.slice(5,7)-1]}${meu?': folga de '+h(sel.e.name):''}"`:''}>
       <span class="cal-n">${n}${meu?` <span class="cal-f">${nv&&!diasFolga(sel.st,sel.e).has(d)?'A':'F'}</span>`:''}</span>
       <span class="cal-who">${quem.map(({st,e})=>`<span class="${fkey(st,e)===k?'eu':''}">${h(e.name)}${isNiver(e,d)?' 🎂':''}</span>`).join('')}</span>
       ${antes&&i!==6?'<span class="cal-closed small">só domingo</span>':''}</${pode?'button':'div'}>`}).join('')}</div>`).join('')}
   </div>
-  <p class="small muted" style="padding:10px 16px 14px;margin:0">Dia em verde = folga de <b>${h(sel.e.name)}</b> · nomes no dia = todos que estão de folga · 🎂 = aniversário (já conta como folga).</p></section></div>`;
+  <p class="small muted" style="padding:10px 16px 14px;margin:0">Dia em verde = folga de <b>${h(sel.e.name)}</b> · nomes no dia = todos que estão de folga (segundas e dias de loja fechada também contam) · 🎂 = aniversário (já conta como folga).</p></section></div>`;
   return out}
 async function setDiaFolga(k,d){if(new Date(d+'T00:00:00Z').getUTCDay()===1){toast('Segunda já é folga de todos.');return}
   const ym=d.slice(0,7);const f=S.folgas[ym]=Object.assign({},S.folgas[ym]||{});f.dias=Object.assign({},f.dias||{});const arr=(f.dias[k]||[]).slice();const i=arr.indexOf(d);if(i>=0)arr.splice(i,1);else arr.push(d);arr.sort();f.dias[k]=arr;render();
