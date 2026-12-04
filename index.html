@@ -579,6 +579,8 @@ function onlyList(a){return String(a.only||'').split(/[,;]/).map(x=>x.trim().toL
 const REGRA_NOVA=weekIdx('2026-10-05'); // a partir desta semana: áreas exclusivas + divisão equilibrada
 // ---------- folgas ----------
 function semanasMes(ym){const first=ym+'-01';const [y,m]=ym.split('-').map(Number);const last=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);const out=[];for(let w=mondayOf(first);w<=last;w=addDays(w,7))out.push(w);return out}
+// semanas das folgas: começam no domingo e vão até sábado
+function semanasDom(ym){const first=ym+'-01';const [y,m]=ym.split('-').map(Number);const last=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);const out=[];for(let w=addDays(mondayOf(addDays(first,1)),-1);w<=last;w=addDays(w,7))out.push(w);return out}
 function fkey(store,emp){return store+'_'+emp.id}
 function folgaDomingo(store,emp,ym){const d=S.folgas[ym];return d&&d.dom&&d.dom[fkey(store,emp)]||''}
 function isNiver(emp,date){const n=niverNorm(emp&&emp.niver);return !!n&&n===date.slice(8,10)+'/'+date.slice(5,7)}
@@ -1252,8 +1254,8 @@ function viewPainel(){
 
 // ---------- tela de folgas ----------
 function folEmps(storeSel){const L=[];STORES.forEach(st=>{if(storeSel!=='todas'&&st.id!==storeSel)return;((S.cfg[st.id]||{}).employees||[]).filter(e=>!isGestorF(e)).forEach(e=>L.push({st:st.id,e}))});return L.sort((a,b)=>a.e.name.localeCompare(b.e.name,'pt-BR'))}
-function folAvisos(st,e,ym){const semanas=semanasMes(ym).filter(w=>addDays(w,6)>=FOLGA_5X2);const sem0=[],semX=[];
-  semanas.forEach(w=>{const n=[1,2,3,4,5,6].map(i=>addDays(w,i)).filter(d=>isFolga(st,e,d)).length;if(n===0)sem0.push(fmtDM(addDays(w,1)));if(n>1)semX.push(fmtDM(addDays(w,1)))});return {sem0,semX,tot:semanas.length}}
+function folAvisos(st,e,ym){const semanas=semanasDom(ym).filter(w=>addDays(w,6)>=FOLGA_5X2);const sem0=[],semX=[];
+  semanas.forEach(w=>{const n=[0,2,3,4,5,6].map(i=>addDays(w,i)).filter(d=>isFolga(st,e,d)).length;if(n===0)sem0.push(fmtDM(w));if(n>1)semX.push(fmtDM(w))});return {sem0,semX,tot:semanas.length}}
 function semearDezembro(){const ym=FOLGA_5X2.slice(0,7);const f=S.folgas[ym]||{};if(!S.gestora||f.semeado||S.semeando||!S.cfgLoaded)return;S.semeando=true;
   const dias=Object.assign({},f.dias||{});folEmps('todas').forEach(({st,e})=>{const k=fkey(st,e);if(dias[k]&&dias[k].length)return;const L=[];for(const [d,v] of folgasDom(st,e))if(d.slice(0,7)===ym&&d<'2026-12-16'&&v!=='A')L.push(d);if(L.length)dias[k]=L.sort()});
   S.folgas[ym]=Object.assign({},f,{dias,semeado:true});render();
@@ -1281,8 +1283,8 @@ function viewFolgas5x2(){
   const ct=folConta(sel.st,sel.e,ym);
   out+=`<section class="panel fol-main"><div class="panel-h"><h2>Folgas de ${MESES[m-1]} · ${h(sel.e.name)}</h2><span class="chip">${ct.tot} folgas no mês: ${[ct.seg?ct.seg+' segunda'+(ct.seg>1?'s':''):'',ct.fech?ct.fech+' loja fechada':'',ct.niver?'aniversário':'',ct.esc?ct.esc+' escolhida'+(ct.esc>1?'s':''):''].filter(Boolean).join(' + ')}</span>${!a.sem0.length&&!a.semX.length?`<span class="chip ok">${h(sel.e.name)}: 1 folga por semana ✓</span>`:''}</div>
   ${a.sem0.length||a.semX.length?`<div class="panel-b" style="padding-bottom:0">${a.sem0.length?`<span class="chip bad">⚠ ${h(sel.e.name)} sem folga na semana de ${a.sem0.join(', ')}</span> `:''}${a.semX.length?`<span class="chip me">${h(sel.e.name)} com 2 folgas na semana de ${a.semX.join(', ')}</span>`:''}</div>`:''}
-  <div class="cal"><div class="cal-h">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<div>${x}</div>`).join('')}</div>
-  ${semanasMes(ym).map(w=>`<div class="cal-w">${[0,1,2,3,4,5,6].map(i=>{const d=addDays(w,i);const fora=d.slice(0,7)!==ym;const n=+d.slice(8);
+  <div class="cal"><div class="cal-h">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>`<div>${x}</div>`).join('')}</div>
+  ${semanasDom(ym).map(w=>`<div class="cal-w">${[0,1,2,3,4,5,6].map(j=>{const d=addDays(w,j);const i=(j+6)%7;const fora=d.slice(0,7)!==ym;const n=+d.slice(8);
     if(i===0)return `<div class="cal-d seg ${fora?'fora':''}"><span class="cal-n">${n}</span><span class="cal-closed">Segunda · fechado</span>${fora?'':`<span class="cal-who">${rows.filter(({st,e})=>isFolga(st,e,d)).map(({st,e})=>`<span class="${fkey(st,e)===F.emp?'eu':''}">${h(e.name)}</span>`).join('')}</span>`}</div>`;
     const quem=rows.filter(({st,e})=>isFolga(st,e,d));const meu=isFolga(sel.st,sel.e,d);const nv=isNiver(sel.e,d);
     const antes=d<FOLGA_5X2;const lojasF=F.store==='todas'?[...new Set(rows.map(r=>r.st))]:[F.store];const fech=lojasF.length&&lojasF.every(st=>lojaFechada(st,d));const algumF=lojasF.filter(st=>lojaFechada(st,d));
@@ -1548,15 +1550,15 @@ function printRepo(store,am){const html=sheetRepo(store,am);const date=am?proxDi
   if(w){w.document.open();w.document.write(doc);w.document.close();return}
   S.pr.kind='reposicao';S.pr.store=store;S.pr.pday=am?1:0;downloadSheet()}
 function sheetFolgas(storeSel,ym){
-  const [y,m]=ym.split('-').map(Number);const weeks=semanasMes(ym);const rows=folEmps(storeSel);const dom=(S.folgas[ym]||{}).dom||{};
+  const [y,m]=ym.split('-').map(Number);const weeks=semanasDom(ym);const rows=folEmps(storeSel);const dom=(S.folgas[ym]||{}).dom||{};
   const ref=STORES.find(x=>x.id===(storeSel==='todas'?STORES[0].id:storeSel));const emp=ref&&ref.razao||'Xis da Gaúcha';const cnpj=ref&&ref.cnpj||'';
-  const L=['S','T','Q','Q','S','S','D'];
+  const L=['D','S','T','Q','Q','S','S'];
   return `<div class="sheet">${sheetHead('Escala de folga',`<span><b>Empresa:</b> <span class="line">${h(emp)}</span></span>${cnpj?`<span><b>CNPJ:</b> <span class="line">${h(cnpj)}</span></span>`:''}<span><b>Mês:</b> <span class="line">${MESES[m-1]} ${y}</span></span>${storeSel!=='todas'?`<span><b>Loja:</b> <span class="line">${h(storeName(storeSel))}</span></span>`:''}`)}
-  <table class="fol"><thead><tr><th rowspan="2" style="width:28px">N.º</th><th rowspan="2">Funcionário</th><th rowspan="2">Horário</th>${weeks.map(w=>`<th colspan="7">Domingo ${Number(addDays(w,6).slice(8))}</th>`).join('')}</tr>
-  <tr>${weeks.map(()=>L.map((l,i)=>`<th class="${i===6?'dom':i===0?'sg':''}" style="padding:3px 0">${l}</th>`).join('')).join('')}</tr></thead><tbody>
-  ${rows.map(({st,e},n)=>`<tr><td style="text-align:center">${n+1}</td><td><b>${h(e.name)}</b></td><td style="white-space:nowrap">${h(e.horario||'')}</td>${weeks.map(w=>L.map((l,i)=>{const d=addDays(w,i);return `<td class="c${i===6?' dom':i===0?' sg':''}${isNiver(e,d)&&d.slice(0,7)===ym?' niv':''}">${(()=>{if(d>=FOLGA_5X2){if(i===0)return '';if(diasFolga(st,e).has(d))return 'F';return isNiver(e,d)&&d.slice(0,7)===ym?'A':''}if(i===6){const f=folgasDom(st,e).get(d);if(f)return f==='A'?'A':'F'}return isNiver(e,d)&&d.slice(0,7)===ym?'A':''})()}</td>`}).join('')).join('')}</tr>`).join('')}
+  <table class="fol"><thead><tr><th rowspan="2" style="width:28px">N.º</th><th rowspan="2">Funcionário</th><th rowspan="2">Horário</th>${weeks.map(w=>`<th colspan="7">Semana de ${fmtDM(w)}</th>`).join('')}</tr>
+  <tr>${weeks.map(()=>L.map((l,j)=>{const i=(j+6)%7;return `<th class="${i===6?'dom':i===0?'sg':''}" style="padding:3px 0">${l}</th>`}).join('')).join('')}</tr></thead><tbody>
+  ${rows.map(({st,e},n)=>`<tr><td style="text-align:center">${n+1}</td><td><b>${h(e.name)}</b></td><td style="white-space:nowrap">${h(e.horario||'')}</td>${weeks.map(w=>L.map((l,j)=>{const i=(j+6)%7;const d=addDays(w,j);return `<td class="c${i===6?' dom':i===0?' sg':''}${isNiver(e,d)&&d.slice(0,7)===ym?' niv':''}">${(()=>{if(d>=FOLGA_5X2){if(i===0)return '';if(diasFolga(st,e).has(d)||lojaFechada(st,d))return 'F';return isNiver(e,d)&&d.slice(0,7)===ym?'A':''}if(i===6){const f=folgasDom(st,e).get(d);if(f)return f==='A'?'A':'F'}return isNiver(e,d)&&d.slice(0,7)===ym?'A':''})()}</td>`}).join('')).join('')}</tr>`).join('')}
   </tbody></table>
-  <div class="sh-foot"><span>${ym>=FOLGA_5X2.slice(0,7)?'Escala 5x2 · F = folga · A = folga de aniversário · Segunda (coluna cinza): folga de todos, loja fechada.':'F = folga de domingo · A = folga de aniversário · Segunda (coluna cinza): folga de todos, loja fechada.'}</span><span>Conferência X</span></div></div>`;
+  <div class="sh-foot"><span>${ym>=FOLGA_5X2.slice(0,7)?'Escala 5x2 · semana de domingo a sábado · F = folga (inclui dia de loja fechada) · A = folga de aniversário · Segunda (coluna cinza): folga de todos, loja fechada.':'F = folga de domingo · A = folga de aniversário · Segunda (coluna cinza): folga de todos, loja fechada.'}</span><span>Conferência X</span></div></div>`;
 }
 function currentSheet(){const P=S.pr;if(!P.month)P.month=S.keys.date.slice(0,7);
   const ts=turnosOf(P.store);const tsel=ts.length>1?P.turno:'ambos';const tsuf=tsel==='ambos'?'':'-'+tsel;
