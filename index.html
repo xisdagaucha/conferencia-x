@@ -437,6 +437,7 @@ table.folg tfoot td{border-top:2px solid var(--line)}
 @media (max-width:560px){.row{flex-wrap:wrap}.row .txt{flex:1 1 100%}}
 .fol-n{display:block;font-size:11px;opacity:.75;font-weight:600}.cal-d.seg .cal-who,.cal-d.fechado .cal-who{opacity:.85}
 @media (max-width:560px){.cal-hoje{display:none}}
+.cal-fl{display:block;font-size:11px;font-weight:700;color:var(--erva-text);line-height:1.2;margin-top:2px}.cal-d.mfol.fora .cal-fl{display:none}@media (max-width:600px){.cal-fl{font-size:9px}}
 </style>
 
 <header class="brandbar"><div class="wrap">
@@ -1324,9 +1325,10 @@ function viewFolgasFunc(){
   <div class="cal"><div class="cal-h">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=>`<div>${x}</div>`).join('')}</div>
   ${semanasDom(ym).map(w=>`<div class="cal-w">${[0,1,2,3,4,5,6].map(j=>{const d=addDays(w,j);const fora=d.slice(0,7)!==ym;const n=+d.slice(8);const seg=j===1;const fech=lojaFechada(st,d);const meu=isFolga(st,me,d);
     const quem=fora?[]:rows.filter(r=>isFolga(r.st,r.e,d));const tag=d===hoje?'<span class="cal-hoje">HOJE</span>':'';
-    return `<div class="cal-d ${seg?'seg':''} ${fech?'fechado':''} ${meu&&!seg&&!fech?'meu':''} ${fora?'fora':''} ${d===hoje?'hoje':''}" style="cursor:default"><span class="cal-n">${n}${fech?' 🔒':''}${tag}${meu&&!seg&&!fech?' <span class="cal-f">F</span>':''}</span>${seg?'<span class="cal-closed">Segunda · fechado</span>':fech?'<span class="cal-closed">Loja fechada</span>':''}
+    // segunda e dia de loja fechada também aparecem em verde, como folga do funcionário
+    return `<div class="cal-d ${meu?'meu':''} ${seg||fech?'mfol':''} ${fora?'fora':''} ${d===hoje?'hoje':''}" style="cursor:default"><span class="cal-n">${n}${fech?' 🔒':''}${tag}${meu?' <span class="cal-f">F</span>':''}</span>${(seg||fech)&&!fora?'<span class="cal-fl">Folga · loja fechada</span>':''}
       <span class="cal-who">${seg||fech?'':quem.map(r=>`<span class="${r.e.id===me.id?'eu':''}">${h(r.e.name)}${isNiver(r.e,d)?' 🎂':''}</span>`).join('')}</span></div>`}).join('')}</div>`).join('')}
-  </div><p class="small muted" style="padding:10px 16px 14px;margin:0">Verde = sua folga · nomes no dia = quem está de folga · segunda e dia de loja fechada = folga de todos · 🎂 = aniversário. Dúvidas ou troca de folga: fale com a gestora.</p></section>`;
+  </div><p class="small muted" style="padding:10px 16px 14px;margin:0">Verde = sua folga (inclui as segundas e os dias de loja fechada, que são folga de todos) · nomes no dia = quem está de folga · 🎂 = aniversário. Dúvidas ou troca de folga: fale com a gestora.</p></section>`;
   return out}
 function addMonthsYM(ym,k){const [y,m]=ym.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+k,1));return d.toISOString().slice(0,7)}
 function viewFolgas(){
