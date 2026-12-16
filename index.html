@@ -438,6 +438,7 @@ table.folg tfoot td{border-top:2px solid var(--line)}
 .fol-n{display:block;font-size:11px;opacity:.75;font-weight:600}.cal-d.seg .cal-who,.cal-d.fechado .cal-who{opacity:.85}
 @media (max-width:560px){.cal-hoje{display:none}}
 .cal-fl{display:block;font-size:11px;font-weight:700;color:var(--erva-text);line-height:1.2;margin-top:2px}.cal-d.mfol.fora .cal-fl{display:none}@media (max-width:600px){.cal-fl{font-size:9px}}
+.impbox{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;border:1px dashed var(--line);border-radius:14px}
 </style>
 
 <header class="brandbar"><div class="wrap">
@@ -465,7 +466,7 @@ function canSee(t,emp){if(S.gestora&&!emp)return true;const tf=fOf(t);return tf=
 const PHASES=[['abertura','Abertura'],['turno','Durante o turno'],['banheiro','Higienização do banheiro'],['salao','Limpeza do salão'],['fechamento','Fechamento'],['lider','Conferência final da líder']];
 const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-const S={folgas:{},fol:{month:'',store:'todas'},rel:{store:'todas',per:'7',a:'',b:'',data:null,key:''},repoCat:'',pend:{},fotoCache:{},upl:null,fotoFor:null,repoQ:'',cfgQ:'',db:null,user:null,gestora:false,tab:'preencher',store:'barreiros',turno:'noite',me:'',
+const S={impUlt:{},impW:{},impJobs:{},impEsc:null,impLista:null,impStatus:null,folgas:{},fol:{month:'',store:'todas'},rel:{store:'todas',per:'7',a:'',b:'',data:null,key:''},repoCat:'',pend:{},fotoCache:{},upl:null,fotoFor:null,repoQ:'',cfgQ:'',db:null,user:null,gestora:false,tab:'preencher',store:'barreiros',turno:'noite',me:'',
   cfg:{},day:{},week:{},dayExists:{},dayAm:{},dayAmExists:{},obs:{},obsEx:{},weekExists:{},weekPrev:{},keys:null,subs:[],
   hist:{date:'',store:'todas',rows:null,summary:null},pr:{kind:'limpeza',store:'barreiros',week:0,month:'',turno:'ambos'},mon:{store:'barreiros',month:'',turno:'noite',phase:'banheiro',data:null,key:''},rotStore:'barreiros',
   cfgStore:'barreiros',edit:null,dirty:false,readOnly:false};
@@ -789,10 +790,10 @@ function markArea(store,area,done,resp,foto){
 
 // ---------- assinaturas ----------
 function subscribe(){
-  S.subs.forEach(u=>{try{u()}catch(e){}});S.subs=[];S.parab={};S.weekPrev={};
+  S.subs.forEach(u=>{try{u()}catch(e){}});S.subs=[];S.impSubOk=false;S.parab={};S.weekPrev={};
   const k=S.keys=curKeys();
   S.subs.push(S.db.collection('folgas').onSnapshot(q=>{const f={};q.docs.forEach(d=>{f[d.id]=d.data()});S.folgas=f;render()},()=>{}));
-  S.subs.push(S.db.doc('config/lojas').onSnapshot(snap=>{const L=snap.exists&&Array.isArray(snap.data().stores)&&snap.data().stores.length?snap.data().stores:STORES_PADRAO;
+  S.subs.push(S.db.doc('config/lojas').onSnapshot(snap=>{S.impEsc=(snap.exists&&snap.data().impEsc)||null;const L=snap.exists&&Array.isArray(snap.data().stores)&&snap.data().stores.length?snap.data().stores:STORES_PADRAO;
     if(JSON.stringify(L)!==JSON.stringify(STORES)){const added=L.some(x=>!STORES.some(y=>y.id===x.id));STORES=L.map(x=>Object.assign({},x));if(!STORES.some(x=>x.id===S.store))S.store=STORES[0].id;if(added){setTimeout(subscribe,0);return}}
     S.lojasLoaded=true;render()},onErr));
   S.subs.push(S.db.doc('config/acesso').onSnapshot(snap=>{S.acc=snap.exists?snap.data():null;S.accLoaded=true;applyAuth();if(S.auth&&expired())logout('Você saiu automaticamente por inatividade.');else render()},onErr));
@@ -1107,6 +1108,7 @@ function viewProducao(){
     return `<div class="row repo-row ${ok?'done':''}"><button class="check" data-act="pdone" data-id="${p.id}" aria-pressed="${ok}" aria-label="Marcar ${h(p.name)} como feito">${CHECK}</button><div class="txt"><div class="t">${h(p.name)}${doisT&&p.turno&&p.turno!=='todos'?` <span class="chip ${meuT(p)?'':'me'}">${h(TURNOS[p.turno]||p.turno)}</span>`:''}</div>
       <div class="needbox"><span>Precisa ter ${am?proxNome():'hoje'}</span><b>${h(meta)}</b></div>${r.at?`<div class="meta">${!am&&r.antes&&!ok?deixadoTxt(r):(ok?'Feito':'Anotado')+' por '}${h(r.by)} às ${fmtTime(r.at)}${r.peso?' · peso '+h(r.peso):''}</div>`:''}</div>
       ${hasNum?`<div class="pair">${pstepper('t',p,tem,'Tem','has-tem')}${pstepper('f',p,faz,'Fazer','has')}</div>`:''}</div>`}).join('')}</div>`;
+  out+=impBotao('producao',S.store,am);
   out+=`</div></section></div>`;return out;
 }
 function commitProd(store,id){const key=store+'|prod|'+id;const v=S.pend[key];delete S.pend[key];const p=prodList(store).find(x=>x.id===id);if(!p||!v)return;
@@ -1145,6 +1147,7 @@ function viewRepo(){
   ${obsAbertas(S.store).length?`<div style="margin-top:12px" id="repo-obs"><div class="label" style="margin-bottom:6px">Observações em aberto · ${obsAbertas(S.store).length}</div><div class="list-inline">${obsAbertas(S.store).map(r=>`<span class="chip obs-chip" title="${h(r.by)} · ${fmtWhen(r.at)}">📝 ${h(r.txt)} <small>(${h(r.by)})</small><button class="obs-x" data-act="obsok" data-s="${S.store}" data-id="${r.id}" aria-label="Marcar resolvido">✓</button></span>`).join('')}</div><p class="small muted" style="margin:6px 0 0">Toque no ✓ quando resolver. Para anotar uma nova, use o campo Observações no fim da página.</p></div>`:''}
   ${pedidos.length?`<div style="margin-top:12px" id="repo-sum"><div class="label" style="margin-bottom:6px">${am?'Já anotado para '+proxNome():'Já anotado hoje (todos os turnos)'}</div><div class="list-inline">${pedidos.map(i=>{const r=itemRec(items,i.id);const txt=`${r.sep?'✓ ':''}${!am&&r.antes?'🌙 ':''}${h(i.name)}: ${rTem(r)!==''?'tem '+h(rTem(r)):''}${rTem(r)!==''&&rPrec(r)!==''?' · ':''}${rPrec(r)!==''?'precisa '+h(rPrec(r)):''}`;
     return rPrec(r)!==''?`<button class="chip chipbtn ${r.sep?'ok':'me'}" data-act="rsep" data-id="${i.id}" aria-pressed="${!!r.sep}" title="${r.sep?'Separado por '+h(r.sepBy)+' às '+fmtTime(r.sepAt)+' · toque para desfazer':'Toque quando separar'}">${txt}</button>`:`<span class="chip me" title="${h(r.by)} · ${fmtTime(r.at)}">${txt}</span>`}).join('')}</div><p class="small muted" style="margin:6px 0 0">Toque no item quando separar: ele fica verde. Toque de novo para desfazer.</p><div></div></div>`:''}`;
+  out+=impBotao('reposicao',S.store,am);
   if(aSep.length)out+=`<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="label" style="margin-bottom:4px">Separado do estoque</div>${bar(jaSep,aSep.length)}</div><button class="btn ${S.repoSoSep?'primary':''}" data-act="reposo">${S.repoSoSep?'Mostrar todos os itens':'Ver só o que precisa separar'}</button><button class="btn" data-act="repoprint">🖨️ Imprimir lista para o estoque</button></div>`;
   const cats=catList(c).filter(x=>its.some(i=>(i.cat||'Outros')===x&&(!S.repoSoSep||rPrec(itemRec(items,i.id))!=='')));
   const anot=cat=>its.filter(i=>(i.cat||'Outros')===cat&&hasRec(itemRec(items,i.id))).length;
@@ -1553,10 +1556,11 @@ function sheetMensal(store,month,phase,tsel){tsel=tsel||'ambos';
   <div class="sign"><span>Assinatura da supervisão: <span class="line" style="min-width:220px"></span></span><span>Data: <span class="line" style="min-width:90px"></span></span></div>
   <div class="sh-foot"><span>Colunas cinza: segunda-feira, loja fechada. Marque também no celular: aba Checklist.</span><span>Conferência X · Higiene é qualidade!</span></div></div>`;
 }
-function sheetProducao(store,date,tsel){
+function sheetProducao(store,date,tsel,cheia){
+  const pr=cheia?(((date===S.keys.date?S.day:S.dayAm)[store]||{}).prod||{}):{};
   const list=prodList(store).filter(p=>(tsel==='ambos'||matchTurno(p.turno,tsel))&&prodAtivo(p,date));
   const dow=new Date(date+'T00:00:00Z').getUTCDay();
-  const rows=list.map(p=>`<tr><td><b>${h(p.name)}</b></td><td style="font-weight:800">${h(prodMeta(p,date))}</td><td style="width:90px"></td><td style="width:90px"></td><td style="width:110px"></td><td style="width:80px"></td><td></td><td style="width:28px"></td></tr>`).join('')||'<tr><td colspan="8" style="text-align:center">Nenhum item para este dia.</td></tr>';
+  const rows=list.map(p=>{const r=pr[p.id]||{};return `<tr><td><b>${h(p.name)}</b></td><td style="font-weight:800">${h(prodMeta(p,date))}</td><td style="width:90px;text-align:center">${h(r.tem||'')}</td><td style="width:90px;text-align:center;font-weight:800">${h(r.fazer||'')}</td><td style="width:110px">${h(r.by||'')}</td><td style="width:80px">${h(r.peso||'')}</td><td></td><td style="width:28px;text-align:center;font-size:15px">${cheia?(prodDone(p,r)?'☑':'☐'):''}</td></tr>`}).join('')||'<tr><td colspan="8" style="text-align:center">Nenhum item para este dia.</td></tr>';
   return `<div class="sheet">${sheetHead('Produção diária – '+diaNome(dow),`<span><b>Data:</b> <span class="line">${diaNome(dow)}, ${fmtDate(date)}</span></span><span><b>Estabelecimento:</b> <span class="line">${h(storeName(store))}</span></span>${tsel!=='ambos'?`<span><b>Turno:</b> <span class="line">${TURNOS[tsel]}</span></span>`:''}<span><b>Supervisão:</b> <span class="line"></span></span>`)}
   <table><thead><tr><th>Produto</th><th>Precisa ter</th><th>Quanto tem?</th><th>Precisa fazer</th><th>Responsável</th><th>Peso produto</th><th>Observações</th><th>✓</th></tr></thead><tbody>${rows}</tbody></table>
   <div class="sh-foot"><span>Anote também no celular: aba Produção.</span><span>Conferência X · Higiene é qualidade!</span></div></div>`;
@@ -1574,6 +1578,34 @@ function sheetRepo(store,am){
   <table><thead><tr><th>✓</th><th>Item</th><th>Precisa</th><th>Tem na loja</th><th>Pedido por</th><th>Observação do estoque</th></tr></thead><tbody>${rows}</tbody></table>
   ${ob.length?`<table style="margin-top:10px"><thead><tr><th style="width:26px">✓</th><th>Observações em aberto (pedidos fora da lista, consertos)</th><th style="width:150px">Quem pediu</th></tr></thead><tbody>${ob.map(r=>`<tr><td style="text-align:center;font-size:15px">☐</td><td><b>${h(r.txt)}</b></td><td>${h(r.by)}</td></tr>`).join('')}</tbody></table>`:''}
   <div class="sh-foot"><span>${its.length} ite${its.length===1?'m':'ns'} para separar. Marque ☐ ao separar e, se quiser, toque no item no app para ele ficar verde.</span><span>Conferência X</span></div></div>`}
+// ---------- impressora do escritório (caixinha Raspberry em São José) ----------
+// O app grava a folha pronta em days/imp_<id> com fila='escritorio' e status='pendente'.
+// A caixinha procura esses pedidos, imprime na Epson e muda o status para 'impresso'.
+function impAtivo(){return !!(S.impEsc&&S.impEsc.ativo)}
+function impHtml(title,sheet,land){return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${h(title)}</title><style>@page{size:A4 ${land?'landscape':'portrait'};margin:8mm}html,body{margin:0;background:#fff}${SHEET_CSS}.sheet{width:auto!important;padding:0!important;box-shadow:none!important}</style></head><body>${sheet}</body></html>`}
+async function impEnviar(rec){const id=(rec.loja||'x')+'_'+(rec.dia||S.keys.date)+'_'+rec.tipo+'_'+Date.now();
+  rec=Object.assign({fila:'escritorio',status:'pendente',por:S.me||'Gestora',criado:new Date().toISOString()},rec);
+  try{await S.db.doc('days/imp_'+id).set(rec);impWatch(id);return id}catch(e){toast('Não foi possível mandar para o escritório. Confira a internet e tente de novo.');return null}}
+function impWatch(id){if(S.impW[id])return;S.impW[id]=S.db.doc('days/imp_'+id).onSnapshot(sn=>{S.impJobs[id]=sn.exists?sn.data():null;render()},()=>{})}
+async function mandarEscritorio(tipo,store,am){const date=am?proxDia(S.keys.date):S.keys.date;
+  const prod=tipo==='producao';const sheet=prod?sheetProducao(store,date,'ambos',true):sheetRepo(store,am);const nome=prod?'Produção':'Reposição';
+  const titulo=nome+' · '+storeName(store)+' · '+fmtDate(date);
+  const id=await impEnviar({tipo,loja:store,dia:date,titulo,html:impHtml(titulo,sheet,prod)});
+  if(id){S.impUlt[store+'|'+tipo+'|'+date]=id;toast('Lista enviada para a impressora do escritório.');render()}}
+function impStatusChip(j){if(!j)return '';return j.status==='impresso'?`<span class="chip ok">✓ Impresso no escritório às ${fmtTime(j.impressoEm||j.criado)}</span>`:j.status==='erro'?`<span class="chip bad">Não imprimiu: ${h(j.erro||'erro na impressora')}</span>`:j.status==='imprimindo'?`<span class="chip">Imprimindo…</span>`:`<span class="chip warn">Enviado às ${fmtTime(j.criado)} · esperando a impressora</span>`}
+function impBotao(tipo,store,am){if(!impAtivo())return '';const date=am?proxDia(S.keys.date):S.keys.date;const id=S.impUlt[store+'|'+tipo+'|'+date];const j=id&&S.impJobs[id];
+  return `<div class="impbox"><button class="btn primary" data-act="impenviar" data-v="${tipo}">✅ Finalizar e mandar para o escritório</button>${impStatusChip(j)}<span class="small muted" style="flex-basis:100%">Quando terminar a lista, toque aqui: ela sai impressa no escritório.</span></div>`}
+function impSub(){if(S.impSubOk||!S.db)return;S.impSubOk=true;
+  S.subs.push(S.db.doc('days/imp_status').onSnapshot(sn=>{S.impStatus=sn.exists?sn.data():null;render()},()=>{}));
+  S.subs.push(S.db.collection('days').where('fila','==','escritorio').limit(60).onSnapshot(q=>{S.impLista=q.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(b.criado||'').localeCompare(a.criado||''));render()},()=>{S.impLista=[]}))}
+function impPainel(){impSub();const a=impAtivo();const st=S.impStatus;const visto=st&&st.visto?Date.now()-new Date(st.visto).getTime():null;const on=visto!=null&&visto<6*60*1000;
+  const L=(S.impLista||[]).slice(0,15);
+  return `<section class="panel"><div class="panel-h"><h2>Impressora do escritório</h2><button class="btn ${a?'':'primary'}" data-act="impativo">${a?'Desligar para a equipe':'Ligar para a equipe'}</button></div><div class="panel-b stack" style="gap:10px">
+    <div class="list-inline"><span class="chip ${a?'ok':''}">${a?'✓ Ligada: a equipe vê o botão “Finalizar e mandar para o escritório”':'Desligada: a equipe não vê o botão'}</span>
+    <span class="chip ${on?'ok':visto==null?'':'bad'}">${visto==null?'Caixinha ainda não conectou':on?'🟢 Caixinha online'+(st.impressora?' · '+h(st.impressora):''):'🔴 Caixinha sem sinal desde '+fmtWhen(st.visto)}</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="impprev">Mandar a folha da prévia para o escritório</button><button class="btn" data-act="imptest">Imprimir página de teste</button></div>
+    ${L.length?`<div class="rows">${L.map(j=>`<div class="row"><div class="txt"><div class="t">${h(j.titulo||j.tipo)}</div><div class="meta">${h(j.por||'')} · ${fmtWhen(j.criado)}</div></div>${impStatusChip(j)}${j.status!=='pendente'?`<button class="btn small" data-act="impre" data-id="${h(j.id)}">Imprimir de novo</button>`:''}</div>`).join('')}</div>`:'<p class="small muted" style="margin:0">Nada foi mandado para o escritório ainda.</p>'}
+  </div></section>`}
 function printRepo(store,am){const html=sheetRepo(store,am);const date=am?proxDia(S.keys.date):S.keys.date;
   const doc=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reposição ${h(storeName(store))} ${fmtDate(date)}</title><style>@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:#fff}${SHEET_CSS}.sheet{width:auto!important}@media print{.sheet{padding:0}}</style></head><body>${html}<scr`+`ipt>window.addEventListener('load',function(){setTimeout(function(){window.print()},350)})</scr`+`ipt></body></html>`;
   let w=null;try{w=window.open('','_blank')}catch(e){}
@@ -1600,7 +1632,7 @@ function currentSheet(){const P=S.pr;if(!P.month)P.month=S.keys.date.slice(0,7);
 function viewImprimir(){
   const P=S.pr;if(!P.month)P.month=S.keys.date.slice(0,7);const c=S.cfg[P.store];
   const [y,m]=P.month.split('-').map(Number);
-  let out=`<div class="stack"><section class="panel"><div class="panel-b"><div class="setup">
+  let out=`<div class="stack">${S.auth&&S.auth.role==='gest'?impPainel():''}<section class="panel"><div class="panel-b"><div class="setup">
     <div class="field" style="grid-column:1/-1"><span class="label">Folha</span>${pick('pkindb',P.kind,[['producao','Lista de produção do dia'],['reposicao','Lista de reposição (separar do estoque)'],['folgas','Escala de folga do mês'],['limpeza','Limpeza semanal da cozinha'],['limpeza_at','Limpeza semanal do atendimento'],['banheiro','Controle dos banheiros'],['salao','Controle do salão']])}</div>
     ${P.kind==='folgas'?`<div class="field"><span class="label">Loja</span>${seg('pfstore',P.fstore||'todas',[['todas','Todas'],...STORES.map(x=>[x.id,x.short])])}</div>`:`<div class="field"><span class="label">Loja</span>${seg('pstore',P.store,STORES.map(x=>[x.id,x.short]))}</div>`}
     ${P.kind==='folgas'?'':turnosOf(P.store).length>1?`<div class="field"><span class="label">Turno</span>${seg('pturno',P.turno,[['ambos','Manhã e noite'],['manha','Só manhã'],['noite','Só noite']])}</div>`:`<div class="field"><span class="label">Turno</span><div class="seg"><button aria-pressed="true" disabled>Só ${TURNOS[turnosOf(P.store)[0]].toLowerCase()}</button></div></div>`}
@@ -2059,6 +2091,11 @@ document.addEventListener('click',e=>{if(e.target&&e.target.id==='modal'){e.targ
   if(a==='pweek'){S.pr.week=(v==='m4'||v.startsWith('r:'))?v:+v;render();return}
   if(a==='pmonth'){const [y,m]=S.pr.month.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+(+v),1));S.pr.month=d.toISOString().slice(0,7);render();return}
   if(a==='pdown'){downloadSheet();return}
+  if(a==='impenviar'){mandarEscritorio(v,S.store,v==='producao'?!!S.prodAm:!!S.repoAm);return}
+  if(a==='impativo'){const novo=!impAtivo();(async()=>{try{await S.db.doc('config/lojas').update({impEsc:{ativo:novo}})}catch(e){try{await S.db.doc('config/lojas').set({stores:STORES,impEsc:{ativo:novo}})}catch(e2){toast('Não foi possível salvar.');return}}toast(novo?'Botão ligado para a equipe.':'Botão desligado.')})();return}
+  if(a==='impprev'){const P=S.pr,sh=currentSheet();impEnviar({tipo:P.kind,loja:P.store,dia:S.keys.date,titulo:sh.title+' · '+storeName(P.store),html:impHtml(sh.title,sh.html,P.kind!=='reposicao')}).then(id=>{if(id)toast('Folha mandada para o escritório.')});return}
+  if(a==='imptest'){impEnviar({tipo:'teste',loja:'teste',dia:S.keys.date,titulo:'Página de teste',html:impHtml('Teste','<div class="sheet" style="padding:20px"><h1 style="font-size:28px">Conferência X · teste da impressora do escritório</h1><p style="font-size:16px">Se você está lendo isto, a caixinha está imprimindo certo. Enviado por '+h(S.me||'Gestora')+' em '+fmtWhen(new Date().toISOString())+'.</p></div>',false)}).then(id=>{if(id)toast('Página de teste enviada.')});return}
+  if(a==='impre'){S.db.doc('days/'+id).update({status:'pendente',erro:''}).then(()=>toast('Mandado de novo para a impressora.'),()=>toast('Não foi possível.'));return}
   if(a==='mstore'){S.mon.store=v;S.mon.data=null;render();return}
   if(a==='mturno'){S.mon.turno=v;render();return}
   if(a==='mmonth'){const [y,m]=S.mon.month.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+(+v),1));S.mon.month=d.toISOString().slice(0,7);S.mon.data=null;render();return}
